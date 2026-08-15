@@ -270,6 +270,16 @@
     line-height: 1;
   }
 
+  .hero-primary .cell-full {
+    grid-column: 1 / -1;
+    border-bottom: 1px solid var(--amber);
+    text-align: center;
+  }
+
+  .hero-primary .cell-full .value {
+    font-size: 40px;
+  }
+
   .hero-secondary {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -1218,12 +1228,16 @@ function render() {
 
   let html = '';
   html += `<div class="hero-primary">
+    <div class="cell cell-full">
+      <div class="label">Total Earned (ISK + LP)</div>
+      <div class="value">${fmt(totalNet + totalLPNet * rate)}</div>
+    </div>
     <div class="cell">
-      <div class="label">ISK/h (after tax, with LP)</div>
+      <div class="label">ISK/h (with LP)</div>
       <div class="value">${totalHours > 0 ? fmt(iskPerHourCombined) : '—'}</div>
     </div>
     <div class="cell">
-      <div class="label">ISK/h (after tax)</div>
+      <div class="label">ISK/h (ISK Only)</div>
       <div class="value">${totalHours > 0 ? fmt(iskPerHourNet) : '—'}</div>
     </div>
   </div>`;
@@ -1788,4 +1802,3 @@ initEsi();
 
 </body>
 </html>
-
