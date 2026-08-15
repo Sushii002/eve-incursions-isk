@@ -1,0 +1,1791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Incursions - ISK/h Calculator</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230a0d12'/><polygon points='32,10 50,32 32,54 14,32' fill='none' stroke='url(%23g)' stroke-width='5'/><circle cx='32' cy='32' r='5' fill='url(%23g)'/><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0%25' stop-color='%23ff6a3d'/><stop offset='100%25' stop-color='%23c81e1e'/></linearGradient></defs></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0d12;
+    --panel: #12161f;
+    --panel-2: #171c27;
+    --border: #232a38;
+    --text: #dce3f0;
+    --muted: #7a8699;
+    --amber: #e8a23d;
+    --amber-glow: rgba(232,162,61,0.35);
+    --teal: #45d9c0;
+    --red: #e2554a;
+    --radius: 3px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    background-image:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(232,162,61,0.06), transparent),
+      radial-gradient(ellipse 700px 400px at 100% 10%, rgba(69,217,192,0.04), transparent);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  header {
+    padding: 28px 32px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .header-main { flex: 1; min-width: 280px; }
+
+  .header-langs {
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .header-langs .langs-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .lang-pills {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    max-width: 220px;
+  }
+
+  .lang-pill {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .lang-pill.active {
+    border-color: var(--amber);
+    color: var(--amber);
+    background: var(--amber-glow);
+  }
+
+  header .eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--amber);
+    text-transform: uppercase;
+  }
+
+  header h1 {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 30px;
+    letter-spacing: 0.02em;
+    margin: 4px 0 4px;
+  }
+
+  header p {
+    color: var(--muted);
+    font-size: 13.5px;
+    margin: 0;
+    max-width: 640px;
+    line-height: 1.5;
+  }
+
+  main {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 20px;
+    padding: 24px 32px 60px;
+    align-items: start;
+  }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; padding: 20px; }
+    .hero-primary { grid-template-columns: 1fr; }
+    .hero-secondary { grid-template-columns: 1fr 1fr; }
+    .header-langs { text-align: left; }
+    .lang-pills { justify-content: flex-start; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+  }
+
+  .panel + .panel { margin-top: 16px; }
+
+  .panel h2 {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 260px;
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    line-height: 1.5;
+    padding: 10px;
+    resize: vertical;
+  }
+
+  textarea::placeholder { color: #454f60; }
+
+  .field-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .field {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .field label {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .field input {
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    padding: 7px 8px;
+    width: 100%;
+  }
+
+  .field input:disabled {
+    color: var(--teal);
+    border-color: var(--teal);
+    opacity: 0.8;
+  }
+
+  .field .hint {
+    font-size: 10.5px;
+    color: #4c5566;
+  }
+
+  .tax-mode {
+    margin-top: 10px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+  }
+  .tax-mode.auto .tag { color: var(--teal); }
+  .tax-mode.manual .tag { color: var(--amber); }
+
+  .filter-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .filter-btn {
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 7px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .filter-btn:hover { border-color: var(--amber); color: var(--text); }
+  .filter-btn.active { background: var(--amber-glow); border-color: var(--amber); color: var(--text); }
+
+  .filter-status {
+    margin-top: 10px;
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+  }
+
+  .hero-primary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px;
+    background: var(--amber);
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    overflow: hidden;
+    box-shadow: 0 0 24px -4px var(--amber-glow);
+  }
+
+  .hero-primary .cell {
+    background: #191307;
+    padding: 18px 20px;
+  }
+
+  .hero-primary .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #c99a58;
+    margin-bottom: 6px;
+  }
+
+  .hero-primary .value {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 32px;
+    color: var(--amber);
+    line-height: 1;
+  }
+
+  .hero-secondary {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-top: 10px;
+  }
+
+  .hero-secondary .cell {
+    background: var(--panel);
+    padding: 14px 16px;
+  }
+
+  .hero-secondary .label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .hero-secondary .value {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 20px;
+    color: var(--teal);
+    line-height: 1;
+  }
+
+  .session-block { margin-top: 16px; }
+
+  .session-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    color: var(--muted);
+    padding: 0 2px 8px;
+    border-bottom: 1px dashed var(--border);
+    margin-bottom: 10px;
+  }
+
+  .session-head .name { color: var(--text); font-weight: 500; }
+  .session-head .stat { color: var(--amber); }
+
+  .timeline {
+    display: flex;
+    height: 26px;
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: #0d1017;
+    border: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .timeline .seg {
+    background: linear-gradient(180deg, rgba(232,162,61,0.55), rgba(232,162,61,0.25));
+    border-right: 1px solid var(--bg);
+    min-width: 2px;
+    cursor: default;
+    transition: background 0.15s;
+  }
+  .timeline .seg:hover { background: var(--amber); }
+  .timeline .seg:last-child { border-right: none; }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+  }
+
+  th {
+    text-align: left;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 6px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  td {
+    padding: 7px 10px;
+    border-bottom: 1px solid #191f2a;
+    color: var(--text);
+  }
+
+  tr:hover td { background: var(--panel-2); }
+
+  .num { text-align: right; }
+  .neg { color: var(--red); }
+  .pos { color: var(--teal); }
+
+  .empty-state {
+    color: var(--muted);
+    font-size: 13px;
+    padding: 40px 20px;
+    text-align: center;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+  }
+
+  .footnote {
+    margin-top: 14px;
+    font-size: 11px;
+    color: #4c5566;
+    line-height: 1.5;
+  }
+
+  .summary-box {
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text);
+    white-space: pre-wrap;
+  }
+
+  .copy-btn {
+    margin-top: 10px;
+    background: var(--amber-glow);
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .copy-btn:hover { background: var(--amber); color: #191307; }
+  .copy-btn.copied { background: var(--teal); border-color: var(--teal); color: #071915; }
+
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .mode-tab {
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 7px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .mode-tab:hover { border-color: var(--amber); color: var(--text); }
+  .mode-tab.active { background: var(--amber-glow); border-color: var(--amber); color: var(--text); }
+
+  .sso-box {
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 22px 18px;
+    text-align: center;
+  }
+
+  .sso-btn {
+    background: var(--amber-glow);
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    letter-spacing: 0.03em;
+    padding: 10px 22px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .sso-btn:hover { background: var(--amber); color: #191307; }
+  .sso-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .sso-hint {
+    margin-top: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.5;
+    max-width: 360px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .sso-error {
+    margin-top: 12px;
+    font-size: 11.5px;
+    color: var(--red);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .character-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .character-card + .character-card { margin-top: 10px; }
+
+  .character-card img {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    display: block;
+  }
+
+  .character-card .cname {
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--text);
+  }
+
+  .character-card .cstatus {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--teal);
+    margin-top: 2px;
+  }
+
+  .logout-btn {
+    margin-left: auto;
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 6px 10px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .logout-btn:hover { border-color: var(--red); color: var(--red); }
+
+  .site-title-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .site-title-link:hover { color: var(--amber); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-main">
+    <div class="eyebrow">New Eden · EVE Incursions</div>
+    <h1><a href="/" class="site-title-link">ISK/h Calculator</a></h1>
+    <p>Paste your in-game wallet lines, or connect directly to EVE to pull them automatically. The calculator detects each completed site, works out the corp tax on ISK and LP, and gives you your real ISK per hour.</p>
+  </div>
+  <div class="header-langs">
+    <div class="langs-label">Supported languages</div>
+    <div class="lang-pills">
+      <span class="lang-pill active">English</span>
+      <span class="lang-pill active">Español</span>
+      <span class="lang-pill active">Русский</span>
+      <span class="lang-pill active">Français</span>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div>
+    <div class="panel">
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="paste" type="button">Paste mode</button>
+        <button class="mode-tab" data-mode="connect" type="button">Connect EVE Online</button>
+      </div>
+
+      <div id="pasteMode">
+        <h2>Wallet journal</h2>
+        <textarea id="raw" placeholder="In your wallet, select all entries (Ctrl+A), copy (Ctrl+C), then paste here (Ctrl+V)."></textarea>
+      </div>
+
+      <div id="connectMode" style="display:none">
+        <div id="ssoLoggedOut" class="sso-box">
+          <button class="sso-btn" id="ssoLoginBtn" type="button">Log in with EVE Online</button>
+          <div class="sso-hint">Reads your wallet journal directly from ESI (scope: esi-wallet.read_character_wallet.v1). Everything happens in your browser — no server, no data sent anywhere else.</div>
+          <div class="sso-error" id="ssoError" style="display:none"></div>
+        </div>
+        <div id="ssoLoggedIn" style="display:none">
+          <div id="characterList"></div>
+          <button class="sso-btn" id="addCharBtn" type="button" style="margin-top:12px; width:100%;">+ Add another character</button>
+          <div class="sso-error" id="ssoErrorConnected" style="display:none"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Settings</h2>
+      <div class="field-row">
+        <div class="field">
+          <label for="rate">ISK per LP</label>
+          <input type="number" id="rate" value="1100" min="0" step="50">
+          <span class="hint">Adjust to your LP market</span>
+        </div>
+        <div class="field">
+          <label for="gap">Session cutoff (min)</label>
+          <input type="number" id="gap" value="30" min="1" step="5">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="taxPct">Corp ISK tax rate (%)</label>
+          <input type="number" id="taxPct" value="0" min="0" max="100" step="0.5">
+        </div>
+        <div class="field">
+          <label for="lpTaxPct">Corp LP tax rate (%)</label>
+          <input type="number" id="lpTaxPct" value="0" min="0" max="100" step="0.5">
+        </div>
+      </div>
+      <div class="tax-mode" id="taxModeLabel"></div>
+      <div class="tax-mode" id="lpTaxModeLabel"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Filter data</h2>
+      <div class="filter-buttons">
+        <button class="filter-btn active" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="session">Last session</button>
+        <button class="filter-btn" data-filter="24h">Last 24h</button>
+        <button class="filter-btn" data-filter="7d">Last 7 days</button>
+        <button class="filter-btn" data-filter="14d">Last 14 days</button>
+        <button class="filter-btn" data-filter="30d">Last 30 days</button>
+      </div>
+      <div class="filter-status" id="filterStatus"></div>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel" id="contributionPanel" style="display:none; margin-bottom:16px;">
+      <h2>Character Contribution</h2>
+      <canvas id="contributionChart" height="140"></canvas>
+    </div>
+    <div class="panel" id="timelinePanel" style="display:none; margin-bottom:16px;">
+      <h2>Activity Timeline</h2>
+      <canvas id="timelineChart" height="160"></canvas>
+    </div>
+    <div id="results">
+      <div class="empty-state">Waiting for data — paste your wallet journal on the left.</div>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.5.0/chart.umd.min.js"></script>
+<script>
+const rawEl = document.getElementById('raw');
+const rateEl = document.getElementById('rate');
+const gapEl = document.getElementById('gap');
+const taxPctEl = document.getElementById('taxPct');
+const lpTaxPctEl = document.getElementById('lpTaxPct');
+const taxModeLabel = document.getElementById('taxModeLabel');
+const lpTaxModeLabel = document.getElementById('lpTaxModeLabel');
+const resultsEl = document.getElementById('results');
+const filterStatusEl = document.getElementById('filterStatus');
+const contributionPanelEl = document.getElementById('contributionPanel');
+const contributionCanvasEl = document.getElementById('contributionChart');
+const timelinePanelEl = document.getElementById('timelinePanel');
+const timelineCanvasEl = document.getElementById('timelineChart');
+let contributionChart = null;
+let timelineChart = null;
+const CHART_PALETTE = ['#e8a23d', '#45d9c0', '#e2554a', '#7a8699', '#c99a58', '#3dddd1'];
+
+function hideContributionChart() {
+  contributionPanelEl.style.display = 'none';
+}
+
+function hideTimelineChart() {
+  timelinePanelEl.style.display = 'none';
+}
+
+// Shared ordering so the same character always gets the same color and the
+// same rank across both charts — ordered by net ISK contributed, since
+// that's the metric people care most about (also matches "who's carrying").
+function getCharacterOrder(sites) {
+  const byChar = new Map();
+  for (const s of sites) {
+    if (s.characterId == null) continue;
+    const prev = byChar.get(s.characterId);
+    byChar.set(s.characterId, {
+      characterId: s.characterId,
+      label: s.characterName || s.characterId,
+      net: (prev ? prev.net : 0) + s.net
+    });
+  }
+  return [...byChar.values()].sort((a, b) => b.net - a.net);
+}
+
+// Bar chart: net ISK contributed per connected character over the currently
+// filtered period. Only meaningful with 2+ characters — with one, there's
+// nothing to compare.
+function updateContributionChart(sites, order) {
+  if (connectedCharacters.length < 2 || order.length < 2) { hideContributionChart(); return; }
+
+  const labels = order.map(e => e.label);
+  const data = order.map(e => e.net);
+  const colors = labels.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]);
+
+  contributionPanelEl.style.display = 'block';
+
+  if (contributionChart) {
+    contributionChart.data.labels = labels;
+    contributionChart.data.datasets[0].data = data;
+    contributionChart.data.datasets[0].backgroundColor = colors;
+    contributionChart.update();
+    return;
+  }
+
+  contributionChart = new Chart(contributionCanvasEl, {
+    type: 'bar',
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 3 }] },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => fmt(ctx.parsed.x) + ' net ISK' } }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#7a8699', font: { family: 'JetBrains Mono' }, callback: v => fmt(v) },
+          grid: { color: '#232a38' }
+        },
+        y: {
+          ticks: { color: '#dce3f0', font: { family: 'JetBrains Mono' } },
+          grid: { display: false }
+        }
+      }
+    }
+  });
+}
+
+// Scatter timeline: one point per completed site, one row per character.
+// The point is to make gaps visible — an alt only gets a fleet seat when
+// there's room, so its row is expected to have holes where the main's row
+// doesn't. That's normal, not a problem; this chart exists to show it
+// clearly rather than have it look like "missing data".
+function updateTimelineChart(sites, order) {
+  if (connectedCharacters.length < 2 || order.length < 2) { hideTimelineChart(); return; }
+
+  const idToIndex = new Map(order.map((e, i) => [e.characterId, i]));
+  const times = sites.map(s => s.date.getTime());
+  const minTime = Math.min(...times);
+  const maxTime = Math.max(...times);
+  const span = Math.max(maxTime - minTime, 60000);
+  const pad = span * 0.03;
+
+  const datasets = order.map((e, i) => ({
+    label: e.label,
+    data: sites.filter(s => s.characterId === e.characterId).map(s => ({ x: s.date.getTime(), y: i })),
+    backgroundColor: CHART_PALETTE[i % CHART_PALETTE.length],
+    pointRadius: 5,
+    pointHoverRadius: 7
+  }));
+
+  const xTickCallback = (value) => {
+    const d = new Date(value);
+    const p = n => String(n).padStart(2, '0');
+    return span > 2 * 86400000
+      ? `${p(d.getMonth() + 1)}/${p(d.getDate())}`
+      : `${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const tooltipLabel = (ctx) => {
+    const d = new Date(ctx.parsed.x);
+    const p = n => String(n).padStart(2, '0');
+    return `${ctx.dataset.label} · ${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+
+  timelinePanelEl.style.display = 'block';
+
+  if (timelineChart) {
+    timelineChart.data.datasets = datasets;
+    timelineChart.options.scales.x.min = minTime - pad;
+    timelineChart.options.scales.x.max = maxTime + pad;
+    timelineChart.options.scales.x.ticks.callback = xTickCallback;
+    timelineChart.options.scales.y.max = order.length - 0.5;
+    timelineChart.options.scales.y.ticks.callback = (v) => order[v] ? order[v].label : '';
+    timelineChart.options.plugins.tooltip.callbacks.label = tooltipLabel;
+    timelineChart.update();
+    return;
+  }
+
+  timelineChart = new Chart(timelineCanvasEl, {
+    type: 'scatter',
+    data: { datasets },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: tooltipLabel } }
+      },
+      scales: {
+        x: {
+          type: 'linear',
+          min: minTime - pad,
+          max: maxTime + pad,
+          ticks: { color: '#7a8699', font: { family: 'JetBrains Mono' }, callback: xTickCallback },
+          grid: { color: '#232a38' }
+        },
+        y: {
+          type: 'linear',
+          min: -0.5,
+          max: order.length - 0.5,
+          ticks: { stepSize: 1, color: '#dce3f0', font: { family: 'JetBrains Mono' }, callback: (v) => order[v] ? order[v].label : '' },
+          grid: { color: '#191f2a' }
+        }
+      }
+    }
+  });
+}
+const filterButtons = document.querySelectorAll('.filter-btn');
+
+const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d\s]+?)\s*ISK\s+([\d\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
+
+// One entry per supported client language. Add a new language by adding one
+// object here — parsing, pairing and tax detection all key off these two sets.
+const PAYOUT_TYPES = new Set([
+  'Corporate Reward Payout',            // English
+  'Pago de retribución corporativa',    // Spanish
+  'Выплата корпоративной награды',      // Russian
+  'Paiement de récompense de corporation', // French
+  'corporate_reward_payout'             // ESI ref_type (Connect EVE Online mode)
+]);
+const TAX_TYPES = new Set([
+  'Corporate Reward Tax',                // English
+  'Impuesto de retribución corporativa', // Spanish
+  'Налог на корпоративную премию',       // Russian
+  'Taxe de récompense de corporation',   // French
+  'corporate_reward_tax'                 // ESI ref_type (Connect EVE Online mode)
+]);
+
+const LP_PER_SITE = 10000;
+let filterMode = 'all';
+let currentMode = 'paste';
+
+function parseJournal(raw) {
+  const entries = [];
+  ENTRY_RE.lastIndex = 0;
+  let m;
+  while ((m = ENTRY_RE.exec(raw)) !== null) {
+    const [, y, mo, d, h, mi, type, amountRaw, balanceRaw] = m;
+    const amount = parseInt(amountRaw.replace(/\s/g, ''), 10);
+    const balance = parseInt(balanceRaw.replace(/\s/g, ''), 10);
+    if (Number.isNaN(amount)) continue;
+    const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
+    entries.push({ type: type.trim(), amount, balance, date });
+  }
+  return entries;
+}
+
+// The pasted wallet text only shows minute-level precision, so a payout and
+// its tax always land on the exact same displayed timestamp. The ESI API
+// returns second-level timestamps though, and CCP doesn't guarantee the two
+// journal entries share the exact same instant — so we match each payout to
+// the *closest* unused tax entry within a tolerance window instead of
+// requiring strict equality. A site's neighbors are always minutes apart, so
+// this small window can't accidentally cross-match two different sites.
+const TAX_MATCH_TOLERANCE_MS = 90 * 1000;
+
+function pairSites(entries) {
+  const taxEntries = entries.filter(e => TAX_TYPES.has(e.type));
+  const usedTax = new Set();
+  const sites = [];
+  for (const e of entries) {
+    if (!PAYOUT_TYPES.has(e.type)) continue;
+
+    if (e.source === 'esi') {
+      // The character-scoped wallet journal never carries a sibling
+      // corporate_reward_tax entry (that line only exists in the corp's own
+      // wallet, which needs corp roles we don't have) — the amount ESI gives
+      // us is already net. Gross is reconstructed later from the corp's
+      // public tax rate (or the manual % as a fallback) in render().
+      sites.push({
+        date: e.date, netAmount: e.amount, gross: null, tax: null, esiNetOnly: true,
+        characterId: e.characterId, characterName: e.characterName
+      });
+      continue;
+    }
+
+    // Paste mode: the in-game journal UI does show both lines for the same
+    // character, so look for a sibling "Tax" line close in time.
+    let tax = null;
+    let best = null;
+    let bestDiff = Infinity;
+    for (const t of taxEntries) {
+      if (usedTax.has(t)) continue;
+      const diff = Math.abs(t.date.getTime() - e.date.getTime());
+      if (diff <= TAX_MATCH_TOLERANCE_MS && diff < bestDiff) {
+        best = t;
+        bestDiff = diff;
+      }
+    }
+    if (best) {
+      tax = best.amount;
+      usedTax.add(best);
+    }
+    sites.push({ date: e.date, gross: e.amount, tax, characterId: e.characterId, characterName: e.characterName });
+  }
+  return sites;
+}
+
+function dedupe(sites) {
+  const seen = new Set();
+  const out = [];
+  for (const s of sites) {
+    // Include the character so two different characters completing a site
+    // at the exact same moment (running incursions together) are kept as
+    // two separate sites instead of being collapsed into one.
+    const key = s.date.getTime() + '_' + (s.gross ?? s.netAmount) + '_' + (s.characterId ?? '');
+    if (!seen.has(key)) { seen.add(key); out.push(s); }
+  }
+  return out;
+}
+
+// Any string from outside our own code (character names from EVE SSO, error
+// messages, etc.) must go through this before landing in innerHTML — never
+// assume an upstream service's input validation is a security boundary we
+// can rely on.
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str ?? '';
+  return div.innerHTML;
+}
+
+function fmt(n) {
+  return Math.round(n).toLocaleString('en-US');
+}
+
+// The first site of a session has no measurable duration (no prior site to
+// diff against), so its time was always silently dropped from the session's
+// active time. That's especially bad with only 2 sites, where a single noisy
+// gap ends up carrying the entire rate calculation. Estimate it instead: the
+// average of this session's other gaps, added on top of the real first→last
+// span. Not exact to the minute, but far closer to reality than counting it
+// as zero.
+function sessionEstimatedDuration(sess) {
+  if (sess.length < 2) return { activeMs: 0, avgGap: 0 };
+  const gaps = [];
+  for (let i = 1; i < sess.length; i++) gaps.push(sess[i].date - sess[i - 1].date);
+  const avgGap = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+  const realSpan = sess[sess.length - 1].date - sess[0].date;
+  return { activeMs: realSpan + avgGap, avgGap };
+}
+
+function fmtDuration(ms) {
+  if (ms <= 0) return '0min';
+  const totalMin = Math.round(ms / 60000);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}min` : `${m}min`;
+}
+
+function fmtMinSec(ms) {
+  if (ms <= 0) return '0min 0s';
+  const totalSec = Math.round(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return h > 0 ? `${h}h ${m}min ${s}s` : `${m}min ${s}s`;
+}
+
+function fmtTime(d) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${pad(d.getMonth()+1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fmtDate(d) {
+  const pad = n => String(n).padStart(2, '0');
+  return `${pad(d.getMonth()+1)}/${pad(d.getDate())}/${String(d.getFullYear()).slice(-2)}`;
+}
+
+function groupSessions(sites, gapMinutes) {
+  const sessions = [];
+  let current = [];
+  for (let i = 0; i < sites.length; i++) {
+    if (i > 0) {
+      const diffMin = (sites[i].date - sites[i - 1].date) / 60000;
+      if (diffMin > gapMinutes) {
+        sessions.push(current);
+        current = [];
+      }
+    }
+    current.push(sites[i]);
+  }
+  if (current.length) sessions.push(current);
+  return sessions;
+}
+
+function applyFilter(allSites, allSessions, mode) {
+  if (mode === 'all') return allSites;
+  if (mode === 'session') {
+    if (!allSessions.length) return allSites;
+    return allSessions[allSessions.length - 1];
+  }
+  const hoursMap = { '24h': 24, '7d': 168, '14d': 336, '30d': 720 };
+  const hours = hoursMap[mode];
+  if (!hours) return allSites;
+  const cutoff = Date.now() - hours * 3600000;
+  return allSites.filter(s => s.date.getTime() >= cutoff);
+}
+
+function buildSummary(sites, sessions, iskPerHourCombined, filterMode) {
+  if (!sites.length) return '';
+  const totalNet = sites.reduce((a, s) => a + s.net, 0);
+  const totalLPNet = sites.reduce((a, s) => a + s.lpNet, 0);
+  const durations = [];
+  for (const sess of sessions) {
+    for (let i = 1; i < sess.length; i++) durations.push(sess[i].date - sess[i - 1].date);
+  }
+  const avgMs = durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+  const minMs = durations.length ? Math.min(...durations) : 0;
+  const maxMs = durations.length ? Math.max(...durations) : 0;
+  const activeMs = sessions.reduce((acc, sess) => acc + (sess.length > 1 ? sessionEstimatedDuration(sess).activeMs : 0), 0);
+  const first = sites[0].date;
+  const last = sites[sites.length - 1].date;
+
+  let periodLine;
+  if (filterMode === 'session') {
+    // A single session: one date, time spent on it (not a start time).
+    periodLine = `${fmtDate(first)} · ${fmtDuration(activeMs)}`;
+  } else {
+    // Broader filter: a date range if it spans multiple days, a single date
+    // otherwise — either way, total time spent across all sessions combined
+    // rather than a start time.
+    const sameDay = first.toDateString() === last.toDateString();
+    periodLine = sameDay
+      ? `${fmtDate(first)} · ${fmtDuration(activeMs)}`
+      : `${fmtDate(first)} – ${fmtDate(last)} · ${fmtDuration(activeMs)}`;
+  }
+
+  const lines = [];
+  lines.push('◆◆◆ INCURSIONS REPORT ◆◆◆');
+  if (connectedCharacters.length >= 2) {
+    lines.push(`▸ Characters: ${connectedCharacters.length}`);
+  }
+  lines.push(`▸ ISK/h (with LP): ${fmt(iskPerHourCombined)} ISK`);
+  lines.push(`▸ Total: ${fmt(totalNet)} ISK + ${fmt(totalLPNet)} LP`);
+  lines.push(`▸ Sites Completed: ${sites.length}`);
+  lines.push(durations.length
+    ? `▸ Site Duration: ${fmtDuration(minMs)} ~ ${fmtDuration(maxMs)} (avg ${fmtMinSec(avgMs)})`
+    : `▸ Site Duration: n/a`);
+  lines.push(`▸ Period: ${periodLine}`);
+  lines.push('──────────────────');
+  lines.push('https://incursions-isk.vercel.app');
+  return lines.join('\n');
+}
+
+function render() {
+  const raw = rawEl.value;
+
+  // Leaving Connect mode can strand the tax fields in whatever auto-detected
+  // state ESI left them in (locked + a specific %). Paste mode has no ESI
+  // characters to auto-detect a corp rate from, so unlock and clear them —
+  // unless the person deliberately typed a value themselves. This has to run
+  // before the fields are read below, and before any early return further
+  // down (an empty textarea would otherwise skip the reset entirely and
+  // leave the stale locked value on screen).
+  if (currentMode === 'paste') {
+    if (!taxPctEl.dataset.userEdited && taxPctEl.disabled) {
+      taxPctEl.disabled = false;
+      taxPctEl.value = '';
+    }
+    if (!lpTaxPctEl.dataset.userEdited && lpTaxPctEl.disabled) {
+      lpTaxPctEl.disabled = false;
+      lpTaxPctEl.value = '';
+    }
+  }
+
+  const rate = parseFloat(rateEl.value) || 0;
+  const gapMinutes = parseFloat(gapEl.value) || 30;
+  const manualTaxPct = parseFloat(taxPctEl.value) || 0;
+  const manualLpTaxPct = parseFloat(lpTaxPctEl.value) || 0;
+
+  const entries = currentMode === 'connect' ? (getEsiEntries() ?? []) : parseJournal(raw);
+  const allSites = dedupe(pairSites(entries)).sort((a, b) => a.date - b.date);
+  const allSessions = groupSessions(allSites, gapMinutes);
+
+  if (allSites.length === 0) {
+    resultsEl.innerHTML = currentMode === 'connect'
+      ? (connectedCharacters.length > 0
+          ? '<div class="empty-state">No corporate reward payout found in this wallet journal. Complete at least one incursion site, then hit Refresh.</div>'
+          : '<div class="empty-state">Log in with EVE Online to pull your wallet journal automatically.</div>')
+      : '<div class="empty-state">No "Corporate Reward Payout" line detected. Check the pasted format — supported EVE clients: English, Español, Русский, Français.</div>';
+    taxModeLabel.innerHTML = '';
+    lpTaxModeLabel.innerHTML = '';
+    filterStatusEl.innerHTML = '';
+    hideContributionChart();
+    hideTimelineChart();
+    return;
+  }
+
+  const sites = applyFilter(allSites, allSessions, filterMode);
+
+  if (sites.length === 0) {
+    resultsEl.innerHTML = '<div class="empty-state">No sites in this time window.</div>';
+    filterStatusEl.innerHTML = `Showing 0 of ${allSites.length} sites`;
+    taxModeLabel.innerHTML = '';
+    lpTaxModeLabel.innerHTML = '';
+    hideContributionChart();
+    hideTimelineChart();
+    return;
+  }
+
+  filterStatusEl.innerHTML = (filterMode === 'all'
+    ? `Showing all ${allSites.length} sites`
+    : `Showing ${sites.length} of ${allSites.length} sites`)
+    + `<br>Data goes back to ${fmtTime(sites[0].date)}`;
+
+  // Each connected character can belong to a different corp with a different
+  // tax rate — build per-character lookup maps instead of assuming one rate
+  // applies to everyone.
+  const corpTaxByChar = {};
+  const corpLpTaxByChar = {};
+  connectedCharacters.forEach(c => {
+    if (c.corpTaxPct != null) corpTaxByChar[c.characterId] = c.corpTaxPct;
+    if (c.corpLpTaxPct != null) corpLpTaxByChar[c.characterId] = c.corpLpTaxPct;
+  });
+
+  // detect tax mode (based on the currently filtered set)
+  const esiSites = sites.filter(s => s.esiNetOnly);
+  const esiNetOnlyCount = esiSites.length;
+  const esiCharIds = [...new Set(esiSites.map(s => s.characterId))];
+  const resolvedIskRates = esiCharIds.map(id => corpTaxByChar[id]).filter(r => r != null);
+  const uniqueIskRates = [...new Set(resolvedIskRates.map(r => r.toFixed(1)))];
+  const allIskResolved = esiCharIds.length > 0 && resolvedIskRates.length === esiCharIds.length;
+
+  const taxedSites = sites.filter(s => s.tax !== null);
+  const autoMode = taxedSites.length > 0;
+  let detectedRate = 0;
+  if (autoMode) {
+    const ratios = taxedSites.map(s => Math.abs(s.tax) / s.gross);
+    detectedRate = (ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100;
+  }
+  if (autoMode) {
+    taxPctEl.value = detectedRate.toFixed(1);
+  }
+  // Single resolved rate covering every connected character → same simple
+  // "auto-detected, field locked" experience as the single-character case.
+  const corpRateActive = allIskResolved && uniqueIskRates.length === 1 && !taxPctEl.dataset.userEdited;
+  if (corpRateActive) taxPctEl.value = resolvedIskRates[0].toFixed(1);
+  const stillDetecting = esiNetOnlyCount > 0 && resolvedIskRates.length === 0
+    && connectedCharacters.some(c => !c.corpTaxDone) && !taxPctEl.dataset.userEdited;
+  taxPctEl.disabled = autoMode || corpRateActive;
+  taxModeLabel.className = 'tax-mode ' + (autoMode || corpRateActive ? 'auto' : 'manual');
+  taxModeLabel.innerHTML = (autoMode || corpRateActive)
+    ? `<span class="tag">● Auto-detected</span> — ${taxPctEl.value}%`
+    : stillDetecting
+      ? `<span class="tag">● Detecting…</span>`
+      : allIskResolved && uniqueIskRates.length > 1
+        ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueIskRates.join('%, ')}%), applied individually`
+        : resolvedIskRates.length > 0
+          ? `<span class="tag">● Partially auto-detected</span> — the rate above is used for characters without a known corp rate`
+          : `<span class="tag">● Manual mode</span> — enter your corp's ISK tax rate above`;
+
+  const resolvedLpRates = esiCharIds.map(id => corpLpTaxByChar[id]).filter(r => r != null);
+  const uniqueLpRates = [...new Set(resolvedLpRates.map(r => r.toFixed(1)))];
+  const allLpResolved = esiCharIds.length > 0 && resolvedLpRates.length === esiCharIds.length;
+  const lpCorpRateActive = allLpResolved && uniqueLpRates.length === 1 && !lpTaxPctEl.dataset.userEdited;
+  if (lpCorpRateActive) lpTaxPctEl.value = resolvedLpRates[0].toFixed(1);
+  const lpStillDetecting = esiNetOnlyCount > 0 && resolvedLpRates.length === 0
+    && connectedCharacters.some(c => !c.corpTaxDone) && !lpTaxPctEl.dataset.userEdited;
+  lpTaxPctEl.disabled = lpCorpRateActive;
+  lpTaxModeLabel.className = 'tax-mode ' + (lpCorpRateActive ? 'auto' : 'manual');
+  lpTaxModeLabel.innerHTML = lpCorpRateActive
+    ? `<span class="tag">● Auto-detected</span> — ${lpTaxPctEl.value}%`
+    : lpStillDetecting
+      ? `<span class="tag">● Detecting…</span>`
+      : allLpResolved && uniqueLpRates.length > 1
+        ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueLpRates.join('%, ')}%), applied individually`
+        : resolvedLpRates.length > 0
+          ? `<span class="tag">● Partially auto-detected</span> — the rate above is used for characters without a known corp rate`
+          : `<span class="tag">● Manual mode</span> — enter your corp's LP tax rate above`;
+
+  // compute net per site
+  for (const s of sites) {
+    // Prefer this site's own character's corp rate; fall back to the shared
+    // manual field for paste-mode entries or characters we couldn't resolve.
+    const charIskRate = s.characterId != null ? corpTaxByChar[s.characterId] : null;
+    const effectiveTaxPct = charIskRate != null ? charIskRate : manualTaxPct;
+    const charLpRate = s.characterId != null ? corpLpTaxByChar[s.characterId] : null;
+    const effectiveLpTaxPct = charLpRate != null ? charLpRate : manualLpTaxPct;
+
+    if (s.esiNetOnly) {
+      // ESI's character wallet only ever gives us the post-tax net amount —
+      // the tax line itself lives in the corp's wallet, which we can't read
+      // with a character-scoped token. Reconstruct gross from the ISK tax
+      // rate: net = gross × (1 - p), so gross = net / (1 - p).
+      const p = effectiveTaxPct / 100;
+      s.net = s.netAmount;
+      if (p > 0 && p < 1) {
+        s.gross = s.netAmount / (1 - p);
+        s.taxAmount = s.net - s.gross; // negative
+      } else {
+        s.gross = s.netAmount;
+        s.taxAmount = 0;
+      }
+    } else if (s.tax !== null) {
+      s.net = s.gross + s.tax; // tax already negative
+      s.taxAmount = s.tax;
+    } else {
+      s.taxAmount = -Math.round(s.gross * effectiveTaxPct / 100);
+      s.net = s.gross + s.taxAmount;
+    }
+    // LP tax is a separate corp setting from ISK tax (can be a different %
+    // in-game) — always reconstructed from its own dedicated rate, never
+    // derived from the ISK ratio above.
+    const lpP = effectiveLpTaxPct / 100;
+    s.lpGross = LP_PER_SITE;
+    s.lpNet = lpP > 0 && lpP < 1 ? Math.round(LP_PER_SITE * (1 - lpP)) : LP_PER_SITE;
+    s.lpTax = s.lpGross - s.lpNet;
+  }
+
+  const sessions = groupSessions(sites, gapMinutes);
+
+  // display totals: every filtered site counts, regardless of session size
+  let totalNet = 0, totalGross = 0, totalLPGross = 0, totalLPNet = 0;
+  // rate totals: only sites belonging to a session with 2+ sites count, since a
+  // lone site contributes no measurable duration — including its ISK would
+  // inflate ISK/h with earnings that have no time cost attached
+  let rateNet = 0, rateGross = 0, rateLPNet = 0, totalActiveMs = 0;
+  for (const sess of sessions) {
+    for (const s of sess) { totalNet += s.net; totalGross += s.gross; totalLPGross += s.lpGross; totalLPNet += s.lpNet; }
+    if (sess.length > 1) {
+      for (const s of sess) { rateNet += s.net; rateGross += s.gross; rateLPNet += s.lpNet; }
+      totalActiveMs += sessionEstimatedDuration(sess).activeMs;
+    }
+  }
+  const totalHours = totalActiveMs / 3600000;
+  const iskPerHourNet = totalHours > 0 ? rateNet / totalHours : 0;
+  const iskPerHourCombined = totalHours > 0 ? (rateNet + rateLPNet * rate) / totalHours : 0;
+  const iskPerHourGross = totalHours > 0 ? rateGross / totalHours : 0;
+
+  const isolatedCount = sessions.filter(s => s.length === 1).reduce((a, s) => a + s.length, 0);
+
+  let html = '';
+  html += `<div class="hero-primary">
+    <div class="cell">
+      <div class="label">ISK/h (after tax, with LP)</div>
+      <div class="value">${totalHours > 0 ? fmt(iskPerHourCombined) : '—'}</div>
+    </div>
+    <div class="cell">
+      <div class="label">ISK/h (after tax)</div>
+      <div class="value">${totalHours > 0 ? fmt(iskPerHourNet) : '—'}</div>
+    </div>
+  </div>`;
+  if (isolatedCount > 0) {
+    html += `<div class="footnote" style="margin-top:8px">${isolatedCount} site${isolatedCount > 1 ? 's' : ''} with no neighbor within the session cutoff — included in the totals below, excluded from the ISK/h rate (no measurable duration).</div>`;
+  }
+
+  html += `<div class="hero-secondary">
+    <div class="cell">
+      <div class="label">ISK before tax</div>
+      <div class="value">${fmt(totalGross)}</div>
+    </div>
+    <div class="cell">
+      <div class="label">ISK after tax</div>
+      <div class="value">${fmt(totalNet)}</div>
+    </div>
+    <div class="cell">
+      <div class="label">LP before tax</div>
+      <div class="value">${fmt(totalLPGross)}</div>
+    </div>
+    <div class="cell">
+      <div class="label">LP after tax</div>
+      <div class="value">${fmt(totalLPNet)}</div>
+    </div>
+    <div class="cell">
+      <div class="label">Sites completed</div>
+      <div class="value" style="color:var(--text)">${sites.length}</div>
+    </div>
+  </div>`;
+
+  const summaryText = buildSummary(sites, sessions, iskPerHourCombined, filterMode);
+  html += `<div class="panel" style="margin-top:16px">
+    <h2>Share summary</h2>
+    <div class="summary-box" id="summaryBox">${summaryText.replace(/</g, '&lt;')}</div>
+    <button class="copy-btn" id="copyBtn">Copy to clipboard</button>
+  </div>`;
+
+  const orderedSessions = [...sessions].reverse();
+  orderedSessions.forEach((sess, idx) => {
+    const sessDuration = sess.length > 1 ? sessionEstimatedDuration(sess) : { activeMs: 0, avgGap: 0 };
+    const dur = sessDuration.activeMs;
+    const avgGap = sessDuration.avgGap;
+    const sessNet = sess.reduce((a, s) => a + s.net, 0);
+    const sessLPNet = sess.reduce((a, s) => a + s.lpNet, 0);
+
+    let timelineHtml = '';
+    if (sess.length > 1) {
+      const gaps = [];
+      for (let i = 1; i < sess.length; i++) gaps.push(sess[i].date - sess[i-1].date);
+      const total = gaps.reduce((a,b)=>a+b,0);
+      timelineHtml = '<div class="timeline">' + gaps.map((g,i) => {
+        const pct = (g / total * 100).toFixed(2);
+        return `<div class="seg" style="width:${pct}%" title="Site ${i+2} · ${fmtDuration(g)} · ${fmt(sess[i+1].net)} net ISK"></div>`;
+      }).join('') + '</div>';
+    }
+
+    let rows = '';
+    for (let i = sess.length - 1; i >= 0; i--) {
+      const s = sess[i];
+      const prevGap = i > 0 ? s.date - sess[i-1].date : null;
+      const durCell = prevGap !== null
+        ? fmtDuration(prevGap)
+        : (sess.length > 1 ? `≈${fmtDuration(avgGap)}` : '—');
+      rows += `<tr>
+        <td>${fmtTime(s.date)}${connectedCharacters.length >= 2 && s.characterName ? ` <span style="color:var(--muted)">· ${escapeHtml(s.characterName)}</span>` : ''}</td>
+        <td class="num">${fmt(s.gross)}</td>
+        <td class="num neg">${s.taxAmount ? fmt(s.taxAmount) : '0'}</td>
+        <td class="num pos">${fmt(s.net)}</td>
+        <td class="num">${fmt(s.lpGross)}</td>
+        <td class="num pos">${fmt(s.lpNet)}</td>
+        <td class="num">${durCell}</td>
+      </tr>`;
+    }
+
+    html += `<div class="panel session-block">
+      <div class="session-head">
+        <span class="name">Session ${idx + 1}</span>
+        <span class="stat">${sess.length} sites · ${fmt(sessNet)} net ISK · ${fmt(sessLPNet)} net LP${dur ? ' · ' + fmtDuration(dur) : ''}</span>
+      </div>
+      ${timelineHtml}
+      <table>
+        <thead><tr>
+          <th>Time</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th><th class="num">Δ previous</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+  });
+
+  resultsEl.innerHTML = html;
+  const characterOrder = getCharacterOrder(sites);
+  updateContributionChart(sites, characterOrder);
+  updateTimelineChart(sites, characterOrder);
+
+  const copyBtn = document.getElementById('copyBtn');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', () => {
+      copyText(summaryText).then(() => {
+        copyBtn.textContent = 'Copied!';
+        copyBtn.classList.add('copied');
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy to clipboard';
+          copyBtn.classList.remove('copied');
+        }, 1500);
+      }).catch(() => {
+        copyBtn.textContent = 'Copy failed — select manually';
+        setTimeout(() => { copyBtn.textContent = 'Copy to clipboard'; }, 2000);
+      });
+    });
+  }
+}
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).catch(() => copyTextFallback(text));
+  }
+  return copyTextFallback(text);
+}
+
+function copyTextFallback(text) {
+  return new Promise((resolve, reject) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try {
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      ok ? resolve() : reject(new Error('execCommand copy failed'));
+    } catch (err) {
+      document.body.removeChild(ta);
+      reject(err);
+    }
+  });
+}
+
+filterButtons.forEach(btn => {
+  btn.addEventListener('click', () => {
+    filterMode = btn.dataset.filter;
+    filterButtons.forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
+
+[rawEl, rateEl, gapEl, taxPctEl, lpTaxPctEl].forEach(el => el.addEventListener('input', render));
+taxPctEl.addEventListener('input', () => { taxPctEl.dataset.userEdited = '1'; });
+lpTaxPctEl.addEventListener('input', () => { lpTaxPctEl.dataset.userEdited = '1'; });
+
+// ============================================================
+// EVE SSO / ESI integration (PKCE, public client, no backend)
+// Multi-character: connectedCharacters holds one entry per logged-in
+// character. Sessions across characters are never merged/deduped against
+// each other (see dedupe()'s characterId key) — a player can run the same
+// site at the same moment on two accounts and both will count.
+// ============================================================
+
+const ESI_CLIENT_ID = '6664f2fd5ec24b0f95059880146547dc';
+const ESI_REDIRECT_URI = 'https://incursions-isk.vercel.app/';
+const ESI_SCOPE = 'esi-wallet.read_character_wallet.v1';
+const ESI_AUTH_URL = 'https://login.eveonline.com/v2/oauth/authorize/';
+// CCP replaced per-route URL versioning with a single date-based header for
+// the whole API — every ESI request now needs this. Bump it when CCP
+// publishes a newer compatibility date and you've checked the changelog.
+const ESI_COMPATIBILITY_DATE = '2026-07-17';
+const ESI_TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token';
+const ESI_SESSION_KEY = 'esi_sessions_v2'; // v2: array of sessions, not a single object
+
+const modeTabs = document.querySelectorAll('.mode-tab');
+const pasteModeEl = document.getElementById('pasteMode');
+const connectModeEl = document.getElementById('connectMode');
+const ssoLoggedOutEl = document.getElementById('ssoLoggedOut');
+const ssoLoggedInEl = document.getElementById('ssoLoggedIn');
+const ssoLoginBtn = document.getElementById('ssoLoginBtn');
+const ssoErrorEl = document.getElementById('ssoError');
+const ssoErrorConnectedEl = document.getElementById('ssoErrorConnected');
+const characterListEl = document.getElementById('characterList');
+const addCharBtn = document.getElementById('addCharBtn');
+
+// One entry per connected character:
+// { characterId, characterName, accessToken, accessTokenExpiry, refreshToken,
+//   entries, corpTaxPct, corpLpTaxPct, corpTaxDone, status }
+let connectedCharacters = [];
+
+// Returns the merged entry list across every connected character, or null
+// when nobody is connected (so render() falls back to paste-mode text).
+function getEsiEntries() {
+  if (connectedCharacters.length === 0) return null;
+  return connectedCharacters.flatMap(c => c.entries || []);
+}
+
+function b64url(bytes) {
+  let str = '';
+  for (const b of bytes) str += String.fromCharCode(b);
+  return btoa(str).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return b64url(bytes);
+}
+
+async function codeChallengeFor(verifier) {
+  const data = new TextEncoder().encode(verifier);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return b64url(new Uint8Array(digest));
+}
+
+function decodeJwt(token) {
+  const payload = token.split('.')[1];
+  const json = decodeURIComponent(
+    atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
+      .split('')
+      .map(c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))
+      .join('')
+  );
+  return JSON.parse(json);
+}
+
+function saveAllSessions() {
+  const sessions = connectedCharacters.map(c => ({
+    characterId: c.characterId,
+    characterName: c.characterName,
+    refreshToken: c.refreshToken
+  }));
+  localStorage.setItem(ESI_SESSION_KEY, JSON.stringify(sessions));
+}
+
+function loadAllSessions() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ESI_SESSION_KEY));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function removeCharacter(characterId) {
+  connectedCharacters = connectedCharacters.filter(c => c.characterId !== characterId);
+  saveAllSessions();
+  renderCharacterList();
+  render();
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  modeTabs.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  pasteModeEl.style.display = mode === 'paste' ? 'block' : 'none';
+  connectModeEl.style.display = mode === 'connect' ? 'block' : 'none';
+  render();
+}
+
+function showSsoError(msg, whileLoggedIn) {
+  const el = whileLoggedIn ? ssoErrorConnectedEl : ssoErrorEl;
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+function showLoggedOut() {
+  ssoLoggedOutEl.style.display = 'block';
+  ssoLoggedInEl.style.display = 'none';
+}
+
+function renderCharacterList() {
+  if (connectedCharacters.length === 0) {
+    showLoggedOut();
+    return;
+  }
+  ssoLoggedOutEl.style.display = 'none';
+  ssoLoggedInEl.style.display = 'block';
+  ssoErrorConnectedEl.style.display = 'none';
+  characterListEl.innerHTML = connectedCharacters.map(c => `
+    <div class="character-card">
+      <img src="https://images.evetech.net/characters/${c.characterId}/portrait?size=64" alt="portrait">
+      <div>
+        <div class="cname">${escapeHtml(c.characterName)}</div>
+        <div class="cstatus">${c.status || 'Connected'}</div>
+      </div>
+      <button class="logout-btn" data-character-id="${c.characterId}" type="button">Disconnect</button>
+    </div>
+  `).join('');
+}
+
+characterListEl.addEventListener('click', (e) => {
+  const btn = e.target.closest('.logout-btn');
+  if (!btn) return;
+  removeCharacter(btn.dataset.characterId);
+});
+
+addCharBtn.addEventListener('click', () => {
+  startEsiLogin().catch(err => showSsoError('Could not start login: ' + err.message, true));
+});
+
+async function startEsiLogin() {
+  const verifier = randomToken();
+  const state = randomToken();
+  sessionStorage.setItem('esi_verifier', verifier);
+  sessionStorage.setItem('esi_state', state);
+  const challenge = await codeChallengeFor(verifier);
+  const url = new URL(ESI_AUTH_URL);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('redirect_uri', ESI_REDIRECT_URI);
+  url.searchParams.set('client_id', ESI_CLIENT_ID);
+  url.searchParams.set('scope', ESI_SCOPE);
+  url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  window.location.href = url.toString();
+}
+
+async function exchangeCodeForToken(code, verifier) {
+  const body = new URLSearchParams();
+  body.set('grant_type', 'authorization_code');
+  body.set('code', code);
+  body.set('client_id', ESI_CLIENT_ID);
+  body.set('code_verifier', verifier);
+  const res = await fetch(ESI_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString()
+  });
+  if (!res.ok) throw new Error('token exchange failed (' + res.status + ')');
+  return res.json();
+}
+
+async function refreshEsiToken(refreshToken) {
+  const body = new URLSearchParams();
+  body.set('grant_type', 'refresh_token');
+  body.set('refresh_token', refreshToken);
+  body.set('client_id', ESI_CLIENT_ID);
+  const res = await fetch(ESI_TOKEN_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString()
+  });
+  if (!res.ok) throw new Error('token refresh failed (' + res.status + ')');
+  return res.json();
+}
+
+// Public, unauthenticated lookup of a character's corp tax rate(s). The ISK
+// rate (`tax_rate`) is confirmed and documented on ESI's public
+// /corporations/{id}/ endpoint. The LP rate is a SEPARATE corp setting
+// in-game (a corp can run e.g. 15% ISK / 10% LP) and, as of writing, we
+// haven't confirmed ESI exposes a distinct field for it — this probes a few
+// plausible key names defensively and logs the raw payload so the actual
+// field name (if any) can be confirmed from devtools.
+async function fetchCorpTaxRate(characterId) {
+  try {
+    const charRes = await fetch(`https://esi.evetech.net/latest/characters/${characterId}/?datasource=tranquility`, {
+      headers: { 'X-Compatibility-Date': ESI_COMPATIBILITY_DATE }
+    });
+    if (!charRes.ok) return { iskPct: null, lpPct: null };
+    const charData = await charRes.json();
+    const corpId = charData.corporation_id;
+    if (!corpId) return { iskPct: null, lpPct: null };
+    const corpRes = await fetch(`https://esi.evetech.net/latest/corporations/${corpId}/?datasource=tranquility`, {
+      headers: { 'X-Compatibility-Date': ESI_COMPATIBILITY_DATE }
+    });
+    if (!corpRes.ok) return { iskPct: null, lpPct: null };
+    const corpData = await corpRes.json();
+    console.log(`[corp tax debug] raw /corporations/{id}/ payload for character ${characterId}:`, corpData);
+    const iskPct = typeof corpData.tax_rate === 'number' ? corpData.tax_rate * 100 : null;
+    const lpRaw = [corpData.lp_tax_rate, corpData.lpTaxRate, corpData.loyalty_point_tax_rate]
+      .find(v => typeof v === 'number');
+    const lpPct = typeof lpRaw === 'number' ? lpRaw * 100 : null;
+    if (lpPct == null) {
+      console.log('[corp tax debug] no known LP tax field found on this payload — LP rate stays manual for this character.');
+    }
+    return { iskPct, lpPct };
+  } catch (err) {
+    return { iskPct: null, lpPct: null };
+  }
+}
+
+async function fetchWalletJournal(characterId, accessToken) {
+  let page = 1;
+  let all = [];
+  while (true) {
+    const res = await fetch(
+      `https://esi.evetech.net/latest/characters/${characterId}/wallet/journal/?datasource=tranquility&page=${page}`,
+      {
+        headers: {
+          Authorization: 'Bearer ' + accessToken,
+          'X-Compatibility-Date': ESI_COMPATIBILITY_DATE
+        }
+      }
+    );
+    if (!res.ok) throw new Error('ESI error (' + res.status + ')');
+    const data = await res.json();
+    all = all.concat(data);
+    const totalPages = parseInt(res.headers.get('X-Pages') || '1', 10);
+    if (page >= totalPages || data.length === 0) break;
+    page++;
+  }
+  return all;
+}
+
+function esiToJournalEntries(rawEsiEntries, characterId, characterName) {
+  return rawEsiEntries.map(e => ({
+    type: e.ref_type,
+    amount: Math.round(e.amount || 0),
+    balance: Math.round(e.balance || 0),
+    date: new Date(e.date),
+    source: 'esi',
+    characterId,
+    characterName
+  }));
+}
+
+async function loadWalletFor(charObj) {
+  charObj.status = 'Loading wallet journal…';
+  renderCharacterList();
+  try {
+    const raw = await fetchWalletJournal(charObj.characterId, charObj.accessToken);
+    charObj.entries = esiToJournalEntries(raw, charObj.characterId, charObj.characterName);
+    charObj.status = `Connected — ${raw.length} journal lines loaded`;
+    renderCharacterList();
+    render();
+    fetchCorpTaxRate(charObj.characterId).then(({ iskPct, lpPct }) => {
+      charObj.corpTaxDone = true;
+      if (iskPct != null) charObj.corpTaxPct = iskPct;
+      if (lpPct != null) charObj.corpLpTaxPct = lpPct;
+      render();
+    });
+  } catch (err) {
+    charObj.status = 'Error loading wallet';
+    renderCharacterList();
+    showSsoError(`Could not load the wallet journal for ${charObj.characterName}: ${err.message}`, true);
+  }
+}
+
+async function ensureValidToken(charObj) {
+  if (charObj.accessToken && Date.now() < charObj.accessTokenExpiry - 30000) {
+    return charObj.accessToken;
+  }
+  const tokens = await refreshEsiToken(charObj.refreshToken);
+  charObj.accessToken = tokens.access_token;
+  charObj.accessTokenExpiry = Date.now() + tokens.expires_in * 1000;
+  charObj.refreshToken = tokens.refresh_token;
+  saveAllSessions();
+  return charObj.accessToken;
+}
+
+function upsertCharacter(characterId, characterName, accessToken, accessTokenExpiry, refreshToken) {
+  let charObj = connectedCharacters.find(c => c.characterId === characterId);
+  if (!charObj) {
+    charObj = {
+      characterId, characterName, entries: [],
+      corpTaxPct: null, corpLpTaxPct: null, corpTaxDone: false, status: 'Connected'
+    };
+    connectedCharacters.push(charObj);
+  }
+  charObj.characterName = characterName;
+  charObj.accessToken = accessToken;
+  charObj.accessTokenExpiry = accessTokenExpiry;
+  charObj.refreshToken = refreshToken;
+  return charObj;
+}
+
+async function handleOAuthRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('code');
+  const state = params.get('state');
+  if (!code) return false;
+
+  // scrub the code/state out of the URL right away — it's single-use and we don't want it lingering
+  window.history.replaceState({}, '', window.location.pathname);
+
+  const savedState = sessionStorage.getItem('esi_state');
+  const verifier = sessionStorage.getItem('esi_verifier');
+  sessionStorage.removeItem('esi_state');
+  sessionStorage.removeItem('esi_verifier');
+
+  setMode('connect');
+
+  if (!verifier || state !== savedState) {
+    showSsoError('Login failed: state mismatch, please try again.');
+    return true;
+  }
+
+  try {
+    const tokens = await exchangeCodeForToken(code, verifier);
+    const claims = decodeJwt(tokens.access_token);
+    const characterId = claims.sub.split(':')[2];
+    const characterName = claims.name;
+    const accessTokenExpiry = Date.now() + tokens.expires_in * 1000;
+    const charObj = upsertCharacter(characterId, characterName, tokens.access_token, accessTokenExpiry, tokens.refresh_token);
+    saveAllSessions();
+    renderCharacterList();
+    await loadWalletFor(charObj);
+  } catch (err) {
+    showSsoError('Login failed: ' + err.message);
+  }
+  return true;
+}
+
+modeTabs.forEach(btn => {
+  btn.addEventListener('click', () => setMode(btn.dataset.mode));
+});
+
+ssoLoginBtn.addEventListener('click', () => {
+  startEsiLogin().catch(err => showSsoError('Could not start login: ' + err.message));
+});
+
+async function initEsi() {
+  // Restore any previously connected characters into memory FIRST. If we
+  // instead handled the OAuth redirect before this, saveAllSessions() (which
+  // it calls right after adding the new character) would serialize an
+  // in-memory array containing ONLY that new character — silently wiping
+  // out everyone else's saved session from storage.
+  const savedSessions = loadAllSessions();
+  for (const s of savedSessions) {
+    connectedCharacters.push({
+      characterId: s.characterId,
+      characterName: s.characterName,
+      refreshToken: s.refreshToken,
+      accessToken: null,
+      accessTokenExpiry: 0,
+      entries: [],
+      corpTaxPct: null,
+      corpLpTaxPct: null,
+      corpTaxDone: false,
+      status: 'Connecting…'
+    });
+  }
+  if (savedSessions.length > 0) {
+    setMode('connect');
+    renderCharacterList();
+  }
+
+  // Now handle a possible OAuth redirect — upsertCharacter() will update the
+  // matching placeholder above (re-login) or push a genuinely new character
+  // onto the same array, so the next saveAllSessions() call includes both.
+  await handleOAuthRedirect();
+
+  if (connectedCharacters.length === 0) {
+    showLoggedOut();
+    return;
+  }
+
+  render();
+
+  await Promise.all(connectedCharacters.map(async charObj => {
+    if (charObj.entries.length > 0) return; // already loaded by handleOAuthRedirect
+    try {
+      await ensureValidToken(charObj);
+      await loadWalletFor(charObj);
+    } catch (err) {
+      charObj.status = 'Session expired — reconnect';
+      renderCharacterList();
+    }
+  }));
+}
+
+render();
+initEsi();
+</script>
+
+</body>
+</html>
+
