@@ -251,6 +251,7 @@
   .hero-primary .cell {
     background: #191307;
     padding: 18px 20px;
+    text-align: center;
   }
 
   .hero-primary .label {
@@ -273,7 +274,6 @@
   .hero-primary .cell-full {
     grid-column: 1 / -1;
     border-bottom: 1px solid var(--amber);
-    text-align: center;
   }
 
   .hero-primary .cell-full .value {
@@ -294,6 +294,7 @@
   .hero-secondary .cell {
     background: var(--panel);
     padding: 14px 16px;
+    text-align: center;
   }
 
   .hero-secondary .label {
@@ -732,7 +733,6 @@ function updateContributionChart(sites, order) {
 function updateTimelineChart(sites, order) {
   if (connectedCharacters.length < 2 || order.length < 2) { hideTimelineChart(); return; }
 
-  const idToIndex = new Map(order.map((e, i) => [e.characterId, i]));
   const times = sites.map(s => s.date.getTime());
   const minTime = Math.min(...times);
   const maxTime = Math.max(...times);
@@ -993,10 +993,11 @@ function applyFilter(allSites, allSessions, mode) {
   return allSites.filter(s => s.date.getTime() >= cutoff);
 }
 
-function buildSummary(sites, sessions, iskPerHourCombined, filterMode) {
+function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
   if (!sites.length) return '';
   const totalNet = sites.reduce((a, s) => a + s.net, 0);
   const totalLPNet = sites.reduce((a, s) => a + s.lpNet, 0);
+  const totalEarned = totalNet + totalLPNet * rate;
   const durations = [];
   for (const sess of sessions) {
     for (let i = 1; i < sess.length; i++) durations.push(sess[i].date - sess[i - 1].date);
@@ -1028,7 +1029,7 @@ function buildSummary(sites, sessions, iskPerHourCombined, filterMode) {
     lines.push(`▸ Characters: ${connectedCharacters.length}`);
   }
   lines.push(`▸ ISK/h (with LP): ${fmt(iskPerHourCombined)} ISK`);
-  lines.push(`▸ Total: ${fmt(totalNet)} ISK + ${fmt(totalLPNet)} LP`);
+  lines.push(`▸ Total Earned (ISK + LP): ${fmt(totalEarned)} ISK`);
   lines.push(`▸ Sites Completed: ${sites.length}`);
   lines.push(durations.length
     ? `▸ Site Duration: ${fmtDuration(minMs)} ~ ${fmtDuration(maxMs)} (avg ${fmtMinSec(avgMs)})`
@@ -1211,18 +1212,17 @@ function render() {
   // rate totals: only sites belonging to a session with 2+ sites count, since a
   // lone site contributes no measurable duration — including its ISK would
   // inflate ISK/h with earnings that have no time cost attached
-  let rateNet = 0, rateGross = 0, rateLPNet = 0, totalActiveMs = 0;
+  let rateNet = 0, rateLPNet = 0, totalActiveMs = 0;
   for (const sess of sessions) {
     for (const s of sess) { totalNet += s.net; totalGross += s.gross; totalLPGross += s.lpGross; totalLPNet += s.lpNet; }
     if (sess.length > 1) {
-      for (const s of sess) { rateNet += s.net; rateGross += s.gross; rateLPNet += s.lpNet; }
+      for (const s of sess) { rateNet += s.net; rateLPNet += s.lpNet; }
       totalActiveMs += sessionEstimatedDuration(sess).activeMs;
     }
   }
   const totalHours = totalActiveMs / 3600000;
   const iskPerHourNet = totalHours > 0 ? rateNet / totalHours : 0;
   const iskPerHourCombined = totalHours > 0 ? (rateNet + rateLPNet * rate) / totalHours : 0;
-  const iskPerHourGross = totalHours > 0 ? rateGross / totalHours : 0;
 
   const isolatedCount = sessions.filter(s => s.length === 1).reduce((a, s) => a + s.length, 0);
 
@@ -1268,7 +1268,7 @@ function render() {
     </div>
   </div>`;
 
-  const summaryText = buildSummary(sites, sessions, iskPerHourCombined, filterMode);
+  const summaryText = buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate);
   html += `<div class="panel" style="margin-top:16px">
     <h2>Share summary</h2>
     <div class="summary-box" id="summaryBox">${summaryText.replace(/</g, '&lt;')}</div>
@@ -1602,14 +1602,10 @@ async function fetchCorpTaxRate(characterId) {
     });
     if (!corpRes.ok) return { iskPct: null, lpPct: null };
     const corpData = await corpRes.json();
-    console.log(`[corp tax debug] raw /corporations/{id}/ payload for character ${characterId}:`, corpData);
     const iskPct = typeof corpData.tax_rate === 'number' ? corpData.tax_rate * 100 : null;
     const lpRaw = [corpData.lp_tax_rate, corpData.lpTaxRate, corpData.loyalty_point_tax_rate]
       .find(v => typeof v === 'number');
     const lpPct = typeof lpRaw === 'number' ? lpRaw * 100 : null;
-    if (lpPct == null) {
-      console.log('[corp tax debug] no known LP tax field found on this payload — LP rate stays manual for this character.');
-    }
     return { iskPct, lpPct };
   } catch (err) {
     return { iskPct: null, lpPct: null };
