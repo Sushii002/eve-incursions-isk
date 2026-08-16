@@ -616,7 +616,6 @@
         <button class="filter-btn" data-filter="24h">Last 24h</button>
         <button class="filter-btn" data-filter="7d">Last 7 days</button>
         <button class="filter-btn" data-filter="14d">Last 14 days</button>
-        <button class="filter-btn" data-filter="30d">Last 30 days</button>
       </div>
       <div class="filter-status" id="filterStatus"></div>
     </div>
@@ -986,7 +985,7 @@ function applyFilter(allSites, allSessions, mode) {
     if (!allSessions.length) return allSites;
     return allSessions[allSessions.length - 1];
   }
-  const hoursMap = { '24h': 24, '7d': 168, '14d': 336, '30d': 720 };
+  const hoursMap = { '24h': 24, '7d': 168, '14d': 336 };
   const hours = hoursMap[mode];
   if (!hours) return allSites;
   const cutoff = Date.now() - hours * 3600000;
@@ -1028,7 +1027,7 @@ function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
   if (connectedCharacters.length >= 2) {
     lines.push(`▸ Characters: ${connectedCharacters.length}`);
   }
-  lines.push(`▸ ISK/h (with LP): ${fmt(iskPerHourCombined)} ISK`);
+  lines.push(`▸ ISK/h (ISK + LP): ${fmt(iskPerHourCombined)} ISK`);
   lines.push(`▸ Total Earned (ISK + LP): ${fmt(totalEarned)} ISK`);
   lines.push(`▸ Sites Completed: ${sites.length}`);
   lines.push(durations.length
@@ -1096,10 +1095,13 @@ function render() {
     return;
   }
 
+  const historyNote = currentMode === 'connect'
+    ? `ESI only exposes the last 30 days of wallet history`
+    : `Data goes back to ${fmtTime(sites[0].date)}`;
   filterStatusEl.innerHTML = (filterMode === 'all'
     ? `Showing all ${allSites.length} sites`
     : `Showing ${sites.length} of ${allSites.length} sites`)
-    + `<br>Data goes back to ${fmtTime(sites[0].date)}`;
+    + `<br>${historyNote}`;
 
   // Each connected character can belong to a different corp with a different
   // tax rate — build per-character lookup maps instead of assuming one rate
@@ -1233,7 +1235,7 @@ function render() {
       <div class="value">${fmt(totalNet + totalLPNet * rate)}</div>
     </div>
     <div class="cell">
-      <div class="label">ISK/h (with LP)</div>
+      <div class="label">ISK/h (ISK + LP)</div>
       <div class="value">${totalHours > 0 ? fmt(iskPerHourCombined) : '—'}</div>
     </div>
     <div class="cell">
