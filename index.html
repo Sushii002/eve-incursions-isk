@@ -1417,6 +1417,13 @@ const ESI_AUTH_URL = 'https://login.eveonline.com/v2/oauth/authorize/';
 // the whole API — every ESI request now needs this. Bump it when CCP
 // publishes a newer compatibility date and you've checked the changelog.
 const ESI_COMPATIBILITY_DATE = '2026-07-17';
+// lp_tax_rate on /corporations/{id}/ only exists from 2026-07-21 onward. Kept
+// as a separate date used only for that one lookup (see fetchCorpTaxRate) so
+// that if this newer date ever breaks or gets rejected, it only takes LP
+// auto-detection down with it instead of the character lookup, the wallet
+// journal, and ISK tax auto-detection that were already working fine on the
+// older date.
+const ESI_LP_TAX_COMPATIBILITY_DATE = '2026-07-21';
 const ESI_TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token';
 const ESI_SESSION_KEY = 'esi_sessions_v2'; // v2: array of sessions, not a single object
 
@@ -1592,13 +1599,12 @@ async function refreshEsiToken(refreshToken) {
   return res.json();
 }
 
-// Public, unauthenticated lookup of a character's corp tax rate(s). The ISK
-// rate (`tax_rate`) is confirmed and documented on ESI's public
-// /corporations/{id}/ endpoint. The LP rate is a SEPARATE corp setting
-// in-game (a corp can run e.g. 15% ISK / 10% LP) and, as of writing, we
-// haven't confirmed ESI exposes a distinct field for it — this probes a few
-// plausible key names defensively and logs the raw payload so the actual
-// field name (if any) can be confirmed from devtools.
+// Public, unauthenticated lookup of a character's corp tax rate(s) from the
+// public /corporations/{id}/ endpoint. `tax_rate` (ISK) is read at the
+// long-proven ESI_COMPATIBILITY_DATE. `lp_tax_rate` (LP) is only available
+// from 2026-07-21 onward, so it's fetched as a second, independent request at
+// ESI_LP_TAX_COMPATIBILITY_DATE — if that specific request fails, ISK
+// detection is unaffected and only the LP field falls back to manual mode.
 async function fetchCorpTaxRate(characterId) {
   try {
     const charRes = await fetch(`https://esi.evetech.net/latest/characters/${characterId}/?datasource=tranquility`, {
@@ -1608,15 +1614,32 @@ async function fetchCorpTaxRate(characterId) {
     const charData = await charRes.json();
     const corpId = charData.corporation_id;
     if (!corpId) return { iskPct: null, lpPct: null };
+
     const corpRes = await fetch(`https://esi.evetech.net/latest/corporations/${corpId}/?datasource=tranquility`, {
       headers: { 'X-Compatibility-Date': ESI_COMPATIBILITY_DATE }
     });
-    if (!corpRes.ok) return { iskPct: null, lpPct: null };
-    const corpData = await corpRes.json();
-    const iskPct = typeof corpData.tax_rate === 'number' ? corpData.tax_rate * 100 : null;
-    const lpRaw = [corpData.lp_tax_rate, corpData.lpTaxRate, corpData.loyalty_point_tax_rate]
-      .find(v => typeof v === 'number');
-    const lpPct = typeof lpRaw === 'number' ? lpRaw * 100 : null;
+    const iskPct = corpRes.ok
+      ? (await corpRes.json().then(d => typeof d.tax_rate === 'number' ? d.tax_rate * 100 : null).catch(() => null))
+      : null;
+
+    let lpPct = null;
+    try {
+      const lpRes = await fetch(`https://esi.evetech.net/latest/corporations/${corpId}/?datasource=tranquility`, {
+        headers: { 'X-Compatibility-Date': ESI_LP_TAX_COMPATIBILITY_DATE }
+      });
+      if (lpRes.ok) {
+        const lpData = await lpRes.json();
+        // TEMP DIAGNOSTIC — remove once lp_tax_rate is confirmed working end-to-end.
+        console.log(`[esi debug] /corporations/${corpId}/ payload at compatibility date ${ESI_LP_TAX_COMPATIBILITY_DATE}:`, lpData);
+        lpPct = typeof lpData.lp_tax_rate === 'number' ? lpData.lp_tax_rate * 100 : null;
+      } else {
+        const bodyText = await lpRes.text().catch(() => '<unreadable body>');
+        console.warn(`[esi] lp_tax_rate lookup failed (${lpRes.status}) at compatibility date ${ESI_LP_TAX_COMPATIBILITY_DATE}: ${bodyText}`);
+      }
+    } catch (err) {
+      console.warn('[esi] lp_tax_rate lookup threw:', err);
+    }
+
     return { iskPct, lpPct };
   } catch (err) {
     return { iskPct: null, lpPct: null };
