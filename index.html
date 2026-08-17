@@ -823,6 +823,14 @@ const TAX_TYPES = new Set([
 ]);
 
 const LP_PER_SITE = 10000;
+// The mothership/HQ site pays out 90M gross ISK (vs 45M for a regular site)
+// and grants double LP — 20,000 instead of 10,000. Classify by gross payout
+// with a midpoint threshold rather than exact equality: ESI-mode sites have
+// their gross reconstructed via division (net / (1 - taxRate)), which can
+// land a few ISK off the nominal 90,000,000/45,000,000 due to floating-point
+// rounding, so exact comparison would misclassify them.
+const LP_PER_MOTHERSHIP = 20000;
+const MOTHERSHIP_GROSS_THRESHOLD = 67500000; // halfway between 45M and 90M
 let filterMode = 'all';
 let currentMode = 'paste';
 
@@ -1202,8 +1210,9 @@ function render() {
     // in-game) — always reconstructed from its own dedicated rate, never
     // derived from the ISK ratio above.
     const lpP = effectiveLpTaxPct / 100;
-    s.lpGross = LP_PER_SITE;
-    s.lpNet = lpP > 0 && lpP < 1 ? Math.round(LP_PER_SITE * (1 - lpP)) : LP_PER_SITE;
+    const lpBase = s.gross >= MOTHERSHIP_GROSS_THRESHOLD ? LP_PER_MOTHERSHIP : LP_PER_SITE;
+    s.lpGross = lpBase;
+    s.lpNet = lpP > 0 && lpP < 1 ? Math.round(lpBase * (1 - lpP)) : lpBase;
     s.lpTax = s.lpGross - s.lpNet;
   }
 
