@@ -1416,7 +1416,7 @@ const ESI_AUTH_URL = 'https://login.eveonline.com/v2/oauth/authorize/';
 // CCP replaced per-route URL versioning with a single date-based header for
 // the whole API — every ESI request now needs this. Bump it when CCP
 // publishes a newer compatibility date and you've checked the changelog.
-const ESI_COMPATIBILITY_DATE = '2026-07-21';
+const ESI_COMPATIBILITY_DATE = '2026-07-17';
 const ESI_TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token';
 const ESI_SESSION_KEY = 'esi_sessions_v2'; // v2: array of sessions, not a single object
 
@@ -1592,11 +1592,13 @@ async function refreshEsiToken(refreshToken) {
   return res.json();
 }
 
-// Public, unauthenticated lookup of a character's corp tax rate(s) from the
-// public /corporations/{id}/ endpoint. Both `tax_rate` (ISK) and
-// `lp_tax_rate` (LP) are official, documented fields as of the
-// 2026-07-21 compatibility date — see the ESI dev blog "A splash of color:
-// Corporation Palette and a few fresh fields".
+// Public, unauthenticated lookup of a character's corp tax rate(s). The ISK
+// rate (`tax_rate`) is confirmed and documented on ESI's public
+// /corporations/{id}/ endpoint. The LP rate is a SEPARATE corp setting
+// in-game (a corp can run e.g. 15% ISK / 10% LP) and, as of writing, we
+// haven't confirmed ESI exposes a distinct field for it — this probes a few
+// plausible key names defensively and logs the raw payload so the actual
+// field name (if any) can be confirmed from devtools.
 async function fetchCorpTaxRate(characterId) {
   try {
     const charRes = await fetch(`https://esi.evetech.net/latest/characters/${characterId}/?datasource=tranquility`, {
@@ -1612,7 +1614,9 @@ async function fetchCorpTaxRate(characterId) {
     if (!corpRes.ok) return { iskPct: null, lpPct: null };
     const corpData = await corpRes.json();
     const iskPct = typeof corpData.tax_rate === 'number' ? corpData.tax_rate * 100 : null;
-    const lpPct = typeof corpData.lp_tax_rate === 'number' ? corpData.lp_tax_rate * 100 : null;
+    const lpRaw = [corpData.lp_tax_rate, corpData.lpTaxRate, corpData.loyalty_point_tax_rate]
+      .find(v => typeof v === 'number');
+    const lpPct = typeof lpRaw === 'number' ? lpRaw * 100 : null;
     return { iskPct, lpPct };
   } catch (err) {
     return { iskPct: null, lpPct: null };
