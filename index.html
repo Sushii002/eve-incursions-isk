@@ -379,6 +379,7 @@
   .num { text-align: right; }
   .neg { color: var(--red); }
   .pos { color: var(--teal); }
+  .unknown { color: var(--muted); font-style: italic; cursor: help; }
 
   .empty-state {
     color: var(--muted);
@@ -538,9 +539,9 @@
 
 <header>
   <div class="header-main">
-    <div class="eyebrow">New Eden · EVE Incursions</div>
+    <div class="eyebrow">New Eden · Null-Sec Incursions</div>
     <h1><a href="/" class="site-title-link">ISK/h Calculator</a></h1>
-    <p>Paste your in-game wallet lines, or connect directly to EVE to pull them automatically. The calculator detects each completed site, works out the corp tax on ISK and LP, and gives you your real ISK per hour.</p>
+    <p>Paste your in-game wallet lines, or connect directly to EVE to pull them automatically. Built for null-sec incursion fleets — the calculator detects each completed site, works out the corp tax on ISK and LP, and gives you your real ISK per hour.</p>
   </div>
   <div class="header-langs">
     <div class="langs-label">Supported languages</div>
@@ -821,15 +822,44 @@ const TAX_TYPES = new Set([
   'corporate_reward_tax'                 // ESI ref_type (Connect EVE Online mode)
 ]);
 
-const LP_PER_SITE = 10000;
-// The mothership/HQ site pays out 90M gross ISK (vs 45M for a regular site)
-// and grants double LP — 20,000 instead of 10,000. Classify by gross payout
-// with a midpoint threshold rather than exact equality: ESI-mode sites have
-// their gross reconstructed via division (net / (1 - taxRate)), which can
-// land a few ISK off the nominal 90,000,000/45,000,000 due to floating-point
-// rounding, so exact comparison would misclassify them.
-const LP_PER_MOTHERSHIP = 20000;
-const MOTHERSHIP_GROSS_THRESHOLD = 67500000; // halfway between 45M and 90M
+// LP lookup table — null-sec/low-sec incursion sites only (this app doesn't
+// handle high-sec). Source: EVE University Wiki, "Incursion sites"
+// (https://wiki.eveuniversity.org/Incursion_sites, last modified 2024-06-30).
+// CCP has never published a continuous dilution formula beyond these
+// documented steps, so only these exact payout tiers are matched. Diluted
+// tiers share their base type's abbreviation (a diluted HQ is still "HQ").
+const LP_LOOKUP_TABLE = [
+  { site: 'Staging',              abbr: 'ST',  gross: 3500000,  lp: 400 },
+  { site: 'Vanguard',             abbr: 'VG',  gross: 15000000, lp: 2000 },
+  { site: 'Vanguard (16 pilots)', abbr: 'VG',  gross: 13875000, lp: 1850 },
+  { site: 'Vanguard (17 pilots)', abbr: 'VG',  gross: 12674000, lp: 1690 },
+  { site: 'Assault',              abbr: 'AS',  gross: 26000000, lp: 5000 },
+  { site: 'Headquarters',         abbr: 'HQ',  gross: 45000000, lp: 10000 },
+  { site: 'HQ (61 pilots)',       abbr: 'HQ',  gross: 41625000, lp: 9250 },
+  { site: 'Mothership',           abbr: 'MOM', gross: 90000000, lp: 20000 }
+];
+// Display order for the Share Summary site-type breakdown, most to least
+// significant payout tier.
+const SITE_TYPE_ORDER = ['MOM', 'HQ', 'AS', 'VG', 'ST'];
+// Tight tolerance in raw ISK, not a percentage — the only imprecision
+// expected here comes from server-side rounding on the corp tax
+// reconstruction (net / (1 - rate)), not from any proportional drift.
+const LP_MATCH_TOLERANCE_ISK = 10;
+
+// Returns the matched lookup entry for a gross payout (with .lp and .abbr),
+// or null if it doesn't match any known null-sec site tier within tolerance.
+// Never guesses via nearest-neighbor — an unmatched payout usually means
+// undocumented dilution from an oversized fleet, and a silent wrong number
+// is worse than a visible gap in the UI.
+function matchSiteEntry(gross) {
+  if (gross == null) return null;
+  let best = null, bestDiff = Infinity;
+  for (const entry of LP_LOOKUP_TABLE) {
+    const diff = Math.abs(gross - entry.gross);
+    if (diff <= LP_MATCH_TOLERANCE_ISK && diff < bestDiff) { best = entry; bestDiff = diff; }
+  }
+  return best;
+}
 let filterMode = 'all';
 let currentMode = 'paste';
 
@@ -1002,7 +1032,7 @@ function applyFilter(allSites, allSessions, mode) {
 function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
   if (!sites.length) return '';
   const totalNet = sites.reduce((a, s) => a + s.net, 0);
-  const totalLPNet = sites.reduce((a, s) => a + s.lpNet, 0);
+  const totalLPNet = sites.reduce((a, s) => a + (s.lpNet ?? 0), 0);
   const totalEarned = totalNet + totalLPNet * rate;
   const durations = [];
   for (const sess of sessions) {
@@ -1029,6 +1059,18 @@ function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
       : `${fmtDate(first)} – ${fmtDate(last)} · ${fmtDuration(activeMs)}`;
   }
 
+  const typeCounts = {};
+  let unresolvedTypeCount = 0;
+  for (const s of sites) {
+    if (s.siteType) typeCounts[s.siteType] = (typeCounts[s.siteType] || 0) + 1;
+    else unresolvedTypeCount++;
+  }
+  const sitesCompletedParts = SITE_TYPE_ORDER
+    .filter(t => typeCounts[t] > 0)
+    .map(t => `${typeCounts[t]} (${t})`);
+  if (unresolvedTypeCount > 0) sitesCompletedParts.push(`${unresolvedTypeCount} (unresolved)`);
+  const sitesCompletedLine = sitesCompletedParts.length ? sitesCompletedParts.join(', ') : `${sites.length}`;
+
   const lines = [];
   lines.push('◆◆◆ INCURSIONS REPORT ◆◆◆');
   if (connectedCharacters.length >= 2) {
@@ -1036,7 +1078,7 @@ function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
   }
   lines.push(`▸ ISK/h (ISK + LP): ${fmt(iskPerHourCombined)} ISK`);
   lines.push(`▸ Total Earned (ISK + LP): ${fmt(totalEarned)} ISK`);
-  lines.push(`▸ Sites Completed: ${sites.length}`);
+  lines.push(`▸ Sites Completed: ${sitesCompletedLine}`);
   lines.push(durations.length
     ? `▸ Site Duration: ${fmtDuration(minMs)} ~ ${fmtDuration(maxMs)} (avg ${fmtMinSec(avgMs)})`
     : `▸ Site Duration: n/a`);
@@ -1209,10 +1251,20 @@ function render() {
     // in-game) — always reconstructed from its own dedicated rate, never
     // derived from the ISK ratio above.
     const lpP = effectiveLpTaxPct / 100;
-    const lpBase = s.gross >= MOTHERSHIP_GROSS_THRESHOLD ? LP_PER_MOTHERSHIP : LP_PER_SITE;
-    s.lpGross = lpBase;
-    s.lpNet = lpP > 0 && lpP < 1 ? Math.round(lpBase * (1 - lpP)) : lpBase;
-    s.lpTax = s.lpGross - s.lpNet;
+    const siteEntry = matchSiteEntry(s.gross);
+    if (!siteEntry) {
+      // Gross payout doesn't match any documented null-sec site tier —
+      // leave LP undetermined rather than guess (see LP_LOOKUP_TABLE).
+      s.lpGross = null;
+      s.lpNet = null;
+      s.lpTax = null;
+      s.siteType = null;
+    } else {
+      s.lpGross = siteEntry.lp;
+      s.lpNet = lpP > 0 && lpP < 1 ? Math.round(siteEntry.lp * (1 - lpP)) : siteEntry.lp;
+      s.lpTax = s.lpGross - s.lpNet;
+      s.siteType = siteEntry.abbr;
+    }
   }
 
   const sessions = groupSessions(sites, gapMinutes);
@@ -1223,10 +1275,15 @@ function render() {
   // lone site contributes no measurable duration — including its ISK would
   // inflate ISK/h with earnings that have no time cost attached
   let rateNet = 0, rateLPNet = 0, totalActiveMs = 0;
+  let unresolvedLpCount = 0;
   for (const sess of sessions) {
-    for (const s of sess) { totalNet += s.net; totalGross += s.gross; totalLPGross += s.lpGross; totalLPNet += s.lpNet; }
+    for (const s of sess) {
+      totalNet += s.net; totalGross += s.gross;
+      if (s.lpGross != null) { totalLPGross += s.lpGross; totalLPNet += s.lpNet; }
+      else unresolvedLpCount++;
+    }
     if (sess.length > 1) {
-      for (const s of sess) { rateNet += s.net; rateLPNet += s.lpNet; }
+      for (const s of sess) { rateNet += s.net; if (s.lpNet != null) rateLPNet += s.lpNet; }
       totalActiveMs += sessionEstimatedDuration(sess).activeMs;
     }
   }
@@ -1253,6 +1310,9 @@ function render() {
   </div>`;
   if (isolatedCount > 0) {
     html += `<div class="footnote" style="margin-top:8px">${isolatedCount} site${isolatedCount > 1 ? 's' : ''} with no neighbor within the session cutoff — included in the totals below, excluded from the ISK/h rate (no measurable duration).</div>`;
+  }
+  if (unresolvedLpCount > 0) {
+    html += `<div class="footnote" style="margin-top:8px">${unresolvedLpCount} site${unresolvedLpCount > 1 ? 's' : ''} with a gross payout that didn't match a known null-sec site size — LP left undetermined, excluded from LP totals and ISK/h (ISK + LP).</div>`;
   }
 
   html += `<div class="hero-secondary">
@@ -1291,7 +1351,7 @@ function render() {
     const dur = sessDuration.activeMs;
     const avgGap = sessDuration.avgGap;
     const sessNet = sess.reduce((a, s) => a + s.net, 0);
-    const sessLPNet = sess.reduce((a, s) => a + s.lpNet, 0);
+    const sessLPNet = sess.reduce((a, s) => a + (s.lpNet ?? 0), 0);
 
     let timelineHtml = '';
     if (sess.length > 1) {
@@ -1311,13 +1371,15 @@ function render() {
       const durCell = prevGap !== null
         ? fmtDuration(prevGap)
         : (sess.length > 1 ? `≈${fmtDuration(avgGap)}` : '—');
+      const lpUnresolved = s.lpGross == null;
+      const lpTitle = lpUnresolved ? ' title="Gross payout doesn\'t match a known null-sec site size — LP undetermined"' : '';
       rows += `<tr>
         <td>${fmtTime(s.date)}${connectedCharacters.length >= 2 && s.characterName ? ` <span style="color:var(--muted)">· ${escapeHtml(s.characterName)}</span>` : ''}</td>
         <td class="num">${fmt(s.gross)}</td>
         <td class="num neg">${s.taxAmount ? fmt(s.taxAmount) : '0'}</td>
         <td class="num pos">${fmt(s.net)}</td>
-        <td class="num">${fmt(s.lpGross)}</td>
-        <td class="num pos">${fmt(s.lpNet)}</td>
+        <td class="num${lpUnresolved ? ' unknown' : ''}"${lpTitle}>${lpUnresolved ? '—' : fmt(s.lpGross)}</td>
+        <td class="num${lpUnresolved ? ' unknown' : ' pos'}"${lpTitle}>${lpUnresolved ? '—' : fmt(s.lpNet)}</td>
         <td class="num">${durCell}</td>
       </tr>`;
     }
