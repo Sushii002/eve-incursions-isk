@@ -318,7 +318,7 @@
   .session-head {
     display: flex;
     align-items: baseline;
-    justify-content: space-between;
+    gap: 10px;
     font-family: 'JetBrains Mono', monospace;
     font-size: 11.5px;
     color: var(--muted);
@@ -328,7 +328,64 @@
   }
 
   .session-head .name { color: var(--text); font-weight: 500; }
-  .session-head .stat { color: var(--amber); }
+  .session-head .stat { color: var(--amber); flex: 1; text-align: right; }
+
+  .session-collapse-btn {
+    background: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    width: 22px;
+    height: 22px;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.15s, color 0.15s, border-color 0.15s;
+  }
+  .session-collapse-btn:hover { color: var(--amber); border-color: var(--amber); }
+  .session-block.collapsed .session-collapse-btn { transform: rotate(-90deg); }
+  .session-block.collapsed table { display: none; }
+
+  .event-expand-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    width: 14px;
+    cursor: pointer;
+    padding: 0;
+    margin-right: 4px;
+    transition: transform 0.15s, color 0.15s;
+    display: inline-block;
+  }
+  .event-expand-btn:hover { color: var(--amber); }
+  .event-expand-btn.expanded { transform: rotate(90deg); }
+
+  .event-detail-row td { padding: 6px 10px 10px 30px; border-bottom: 1px solid #191f2a; }
+  .pilot-detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .pilot-detail-table th {
+    text-align: left;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    font-weight: 500;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .pilot-detail-table td { padding: 5px 8px; border-bottom: 1px solid #191f2a; color: var(--text); }
+  .pilot-detail-table tr:last-child td { border-bottom: none; }
 
   .timeline {
     display: flex;
@@ -622,17 +679,14 @@
   </div>
 
   <div>
-    <div class="panel" id="contributionPanel" style="display:none; margin-bottom:16px;">
+    <div id="resultsHero">
+      <div class="empty-state">Waiting for data — paste your wallet journal on the left.</div>
+    </div>
+    <div class="panel" id="contributionPanel" style="display:none; margin-top:16px; margin-bottom:16px;">
       <h2>Character Contribution</h2>
       <canvas id="contributionChart" height="140"></canvas>
     </div>
-    <div class="panel" id="timelinePanel" style="display:none; margin-bottom:16px;">
-      <h2>Activity Timeline</h2>
-      <canvas id="timelineChart" height="160"></canvas>
-    </div>
-    <div id="results">
-      <div class="empty-state">Waiting for data — paste your wallet journal on the left.</div>
-    </div>
+    <div id="resultsSessions"></div>
   </div>
 </main>
 
@@ -645,22 +699,48 @@ const taxPctEl = document.getElementById('taxPct');
 const lpTaxPctEl = document.getElementById('lpTaxPct');
 const taxModeLabel = document.getElementById('taxModeLabel');
 const lpTaxModeLabel = document.getElementById('lpTaxModeLabel');
-const resultsEl = document.getElementById('results');
+const resultsHeroEl = document.getElementById('resultsHero');
+const resultsSessionsEl = document.getElementById('resultsSessions');
+resultsSessionsEl.addEventListener('click', (e) => {
+  const toggleAllBtn = e.target.closest('#toggleAllSessionsBtn');
+  if (toggleAllBtn) {
+    const blocks = [...resultsSessionsEl.querySelectorAll('.session-block')];
+    const allCollapsed = blocks.every(b => b.classList.contains('collapsed'));
+    blocks.forEach(b => {
+      b.classList.toggle('collapsed', !allCollapsed);
+      if (!allCollapsed) collapsedSessionKeys.add(b.dataset.sessionKey);
+      else collapsedSessionKeys.delete(b.dataset.sessionKey);
+    });
+    toggleAllBtn.textContent = allCollapsed ? 'Collapse all' : 'Expand all';
+    return;
+  }
+  const btn = e.target.closest('.session-collapse-btn');
+  if (btn) {
+    const panel = btn.closest('.session-block');
+    const key = panel.dataset.sessionKey;
+    const collapsed = panel.classList.toggle('collapsed');
+    if (collapsed) collapsedSessionKeys.add(key);
+    else collapsedSessionKeys.delete(key);
+    return;
+  }
+  const expandBtn = e.target.closest('.event-expand-btn');
+  if (expandBtn) {
+    const detailRow = expandBtn.closest('tr').nextElementSibling;
+    if (detailRow && detailRow.classList.contains('event-detail-row')) {
+      const expand = detailRow.style.display === 'none';
+      detailRow.style.display = expand ? 'table-row' : 'none';
+      expandBtn.classList.toggle('expanded', expand);
+    }
+  }
+});
 const filterStatusEl = document.getElementById('filterStatus');
 const contributionPanelEl = document.getElementById('contributionPanel');
 const contributionCanvasEl = document.getElementById('contributionChart');
-const timelinePanelEl = document.getElementById('timelinePanel');
-const timelineCanvasEl = document.getElementById('timelineChart');
 let contributionChart = null;
-let timelineChart = null;
 const CHART_PALETTE = ['#e8a23d', '#45d9c0', '#e2554a', '#7a8699', '#c99a58', '#3dddd1'];
 
 function hideContributionChart() {
   contributionPanelEl.style.display = 'none';
-}
-
-function hideTimelineChart() {
-  timelinePanelEl.style.display = 'none';
 }
 
 // Shared ordering so the same character always gets the same color and the
@@ -724,83 +804,6 @@ function updateContributionChart(sites, order) {
   });
 }
 
-// Scatter timeline: one point per completed site, one row per character.
-// The point is to make gaps visible — an alt only gets a fleet seat when
-// there's room, so its row is expected to have holes where the main's row
-// doesn't. That's normal, not a problem; this chart exists to show it
-// clearly rather than have it look like "missing data".
-function updateTimelineChart(sites, order) {
-  if (connectedCharacters.length < 2 || order.length < 2) { hideTimelineChart(); return; }
-
-  const times = sites.map(s => s.date.getTime());
-  const minTime = Math.min(...times);
-  const maxTime = Math.max(...times);
-  const span = Math.max(maxTime - minTime, 60000);
-  const pad = span * 0.03;
-
-  const datasets = order.map((e, i) => ({
-    label: e.label,
-    data: sites.filter(s => s.characterId === e.characterId).map(s => ({ x: s.date.getTime(), y: i })),
-    backgroundColor: CHART_PALETTE[i % CHART_PALETTE.length],
-    pointRadius: 5,
-    pointHoverRadius: 7
-  }));
-
-  const xTickCallback = (value) => {
-    const d = new Date(value);
-    const p = n => String(n).padStart(2, '0');
-    return span > 2 * 86400000
-      ? `${p(d.getMonth() + 1)}/${p(d.getDate())}`
-      : `${p(d.getHours())}:${p(d.getMinutes())}`;
-  };
-  const tooltipLabel = (ctx) => {
-    const d = new Date(ctx.parsed.x);
-    const p = n => String(n).padStart(2, '0');
-    return `${ctx.dataset.label} · ${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
-  };
-
-  timelinePanelEl.style.display = 'block';
-
-  if (timelineChart) {
-    timelineChart.data.datasets = datasets;
-    timelineChart.options.scales.x.min = minTime - pad;
-    timelineChart.options.scales.x.max = maxTime + pad;
-    timelineChart.options.scales.x.ticks.callback = xTickCallback;
-    timelineChart.options.scales.y.max = order.length - 0.5;
-    timelineChart.options.scales.y.ticks.callback = (v) => order[v] ? order[v].label : '';
-    timelineChart.options.plugins.tooltip.callbacks.label = tooltipLabel;
-    timelineChart.update();
-    return;
-  }
-
-  timelineChart = new Chart(timelineCanvasEl, {
-    type: 'scatter',
-    data: { datasets },
-    options: {
-      responsive: true,
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: tooltipLabel } }
-      },
-      scales: {
-        x: {
-          type: 'linear',
-          min: minTime - pad,
-          max: maxTime + pad,
-          ticks: { color: '#7a8699', font: { family: 'JetBrains Mono' }, callback: xTickCallback },
-          grid: { color: '#232a38' }
-        },
-        y: {
-          type: 'linear',
-          min: -0.5,
-          max: order.length - 0.5,
-          ticks: { stepSize: 1, color: '#dce3f0', font: { family: 'JetBrains Mono' }, callback: (v) => order[v] ? order[v].label : '' },
-          grid: { color: '#191f2a' }
-        }
-      }
-    }
-  });
-}
 const filterButtons = document.querySelectorAll('.filter-btn');
 
 const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d\s]+?)\s*ISK\s+([\d\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
@@ -861,6 +864,10 @@ function matchSiteEntry(gross) {
   return best;
 }
 let filterMode = 'all';
+// Sessions are keyed by their first event's timestamp so a collapsed/expanded
+// choice survives across render() calls (triggered by every filter/setting
+// change) even though the session array itself is rebuilt each time.
+const collapsedSessionKeys = new Set();
 let currentMode = 'paste';
 
 function parseJournal(raw) {
@@ -1016,11 +1023,76 @@ function groupSessions(sites, gapMinutes) {
   return sessions;
 }
 
+// Multiboxed characters complete the SAME real-world site within a couple
+// seconds of each other (the reward fires once per site, credited to every
+// eligible pilot individually) — a genuinely distinct site takes several
+// real minutes to run. So raw site rows within this tight window of each
+// other are clustered as one real-world "event" rather than counted and
+// timed as separate sequential sites. `sites` must already be sorted by
+// date. Clustering is anchored to the first member's timestamp (not chained
+// site-to-site) so a long run of near-simultaneous rows can't drift.
+const SITE_EVENT_TOLERANCE_MS = 60 * 1000;
+function clusterSitesByTime(sites) {
+  const clusters = [];
+  let current = null;
+  for (const s of sites) {
+    const withinTolerance = current && (s.date.getTime() - current.date.getTime()) <= SITE_EVENT_TOLERANCE_MS;
+    // A single character can't complete two sites at once — if it's already
+    // in the current cluster, this must be a second, genuinely distinct site
+    // that only coincidentally landed within the time window. Start a new
+    // cluster rather than double-count that character on one event.
+    const characterAlreadyInCluster = withinTolerance && s.characterId != null
+      && current.members.some(m => m.characterId === s.characterId);
+    if (withinTolerance && !characterAlreadyInCluster) {
+      current.members.push(s);
+    } else {
+      current = { date: s.date, members: [s] };
+      clusters.push(current);
+    }
+  }
+  return clusters;
+}
+
+// Turns a time cluster of raw per-character site rows into one aggregated
+// "event" — the real, single site completion the player experienced, with
+// totals summed across however many of their characters were in the fleet
+// for it. Only called once every row in `members` already has its financial
+// fields (.net, .gross, .lpGross, .siteType, ...) computed.
+function enrichEventCluster(cluster) {
+  const members = cluster.members;
+  let gross = 0, taxAmount = 0, net = 0, lpGross = 0, lpNet = 0;
+  let hasResolvedLp = false, siteType = null;
+  const characterNames = [];
+  for (const m of members) {
+    gross += m.gross;
+    taxAmount += m.taxAmount;
+    net += m.net;
+    if (m.lpGross != null) {
+      lpGross += m.lpGross;
+      lpNet += m.lpNet;
+      hasResolvedLp = true;
+      if (siteType == null) siteType = m.siteType;
+    }
+    if (m.characterName && !characterNames.includes(m.characterName)) characterNames.push(m.characterName);
+  }
+  return {
+    date: cluster.date,
+    members,
+    gross, taxAmount, net,
+    lpGross: hasResolvedLp ? lpGross : null,
+    lpNet: hasResolvedLp ? lpNet : null,
+    siteType,
+    characterNames
+  };
+}
+
 function applyFilter(allSites, allSessions, mode) {
   if (mode === 'all') return allSites;
   if (mode === 'session') {
     if (!allSessions.length) return allSites;
-    return allSessions[allSessions.length - 1];
+    // allSessions here is built from time clusters, not raw sites — flatten
+    // the last session's clusters back into the raw per-character rows.
+    return allSessions[allSessions.length - 1].flatMap(c => c.members);
   }
   const hoursMap = { '24h': 24, '7d': 168, '14d': 336 };
   const hours = hoursMap[mode];
@@ -1029,7 +1101,7 @@ function applyFilter(allSites, allSessions, mode) {
   return allSites.filter(s => s.date.getTime() >= cutoff);
 }
 
-function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
+function buildSummary(sites, events, sessions, iskPerHourCombined, filterMode, rate) {
   if (!sites.length) return '';
   const totalNet = sites.reduce((a, s) => a + s.net, 0);
   const totalLPNet = sites.reduce((a, s) => a + (s.lpNet ?? 0), 0);
@@ -1061,15 +1133,15 @@ function buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate) {
 
   const typeCounts = {};
   let unresolvedTypeCount = 0;
-  for (const s of sites) {
-    if (s.siteType) typeCounts[s.siteType] = (typeCounts[s.siteType] || 0) + 1;
+  for (const ev of events) {
+    if (ev.siteType) typeCounts[ev.siteType] = (typeCounts[ev.siteType] || 0) + 1;
     else unresolvedTypeCount++;
   }
   const sitesCompletedParts = SITE_TYPE_ORDER
     .filter(t => typeCounts[t] > 0)
     .map(t => `${typeCounts[t]} (${t})`);
   if (unresolvedTypeCount > 0) sitesCompletedParts.push(`${unresolvedTypeCount} (unresolved)`);
-  const sitesCompletedLine = sitesCompletedParts.length ? sitesCompletedParts.join(', ') : `${sites.length}`;
+  const sitesCompletedLine = sitesCompletedParts.length ? sitesCompletedParts.join(', ') : `${events.length}`;
 
   const lines = [];
   lines.push('◆◆◆ INCURSIONS REPORT ◆◆◆');
@@ -1116,40 +1188,47 @@ function render() {
 
   const entries = currentMode === 'connect' ? (getEsiEntries() ?? []) : parseJournal(raw);
   const allSites = dedupe(pairSites(entries)).sort((a, b) => a.date - b.date);
-  const allSessions = groupSessions(allSites, gapMinutes);
+  const allClusters = clusterSitesByTime(allSites);
+  const allSessions = groupSessions(allClusters, gapMinutes);
 
   if (allSites.length === 0) {
-    resultsEl.innerHTML = currentMode === 'connect'
+    resultsHeroEl.innerHTML = currentMode === 'connect'
       ? (connectedCharacters.length > 0
           ? '<div class="empty-state">No corporate reward payout found in this wallet journal. Complete at least one incursion site, then hit Refresh.</div>'
           : '<div class="empty-state">Log in with EVE Online to pull your wallet journal automatically.</div>')
       : '<div class="empty-state">No "Corporate Reward Payout" line detected. Check the pasted format — supported EVE clients: English, Español, Русский, Français.</div>';
+    resultsSessionsEl.innerHTML = '';
     taxModeLabel.innerHTML = '';
     lpTaxModeLabel.innerHTML = '';
     filterStatusEl.innerHTML = '';
     hideContributionChart();
-    hideTimelineChart();
     return;
   }
 
   const sites = applyFilter(allSites, allSessions, filterMode);
 
   if (sites.length === 0) {
-    resultsEl.innerHTML = '<div class="empty-state">No sites in this time window.</div>';
-    filterStatusEl.innerHTML = `Showing 0 of ${allSites.length} sites`;
+    resultsHeroEl.innerHTML = '<div class="empty-state">No sites in this time window.</div>';
+    resultsSessionsEl.innerHTML = '';
+    filterStatusEl.innerHTML = `Showing 0 of ${allClusters.length} sites`;
     taxModeLabel.innerHTML = '';
     lpTaxModeLabel.innerHTML = '';
     hideContributionChart();
-    hideTimelineChart();
     return;
   }
+
+  // Clustered once here (real, deduplicated sites) so the filter status text
+  // below and the financial event aggregation further down both use the
+  // exact same grouping — the objects inside stay mutable, so they pick up
+  // .net/.gross/.siteType once the per-site tax loop runs on `sites`.
+  const siteClusters = clusterSitesByTime(sites);
 
   const historyNote = currentMode === 'connect'
     ? `ESI only exposes the last 30 days of wallet history`
     : `Data goes back to ${fmtTime(sites[0].date)}`;
   filterStatusEl.innerHTML = (filterMode === 'all'
-    ? `Showing all ${allSites.length} sites`
-    : `Showing ${sites.length} of ${allSites.length} sites`)
+    ? `Showing all ${allClusters.length} sites`
+    : `Showing ${siteClusters.length} of ${allClusters.length} sites`)
     + `<br>${historyNote}`;
 
   // Each connected character can belong to a different corp with a different
@@ -1180,20 +1259,25 @@ function render() {
   if (autoMode) {
     taxPctEl.value = detectedRate.toFixed(1);
   }
-  // Single resolved rate covering every connected character → same simple
-  // "auto-detected, field locked" experience as the single-character case.
+  // Locked whenever every connected character's rate is known — whether
+  // they all share one flat rate (shown in the field) or differ per
+  // character (no single number to show; applied individually behind the
+  // scenes, see the breakdown in the mode label below). Either way, typing
+  // in the field wouldn't do anything since nothing is left unresolved.
   const corpRateActive = allIskResolved && uniqueIskRates.length === 1 && !taxPctEl.dataset.userEdited;
+  const corpRateLockedDiffering = allIskResolved && uniqueIskRates.length > 1 && !taxPctEl.dataset.userEdited;
   if (corpRateActive) taxPctEl.value = resolvedIskRates[0].toFixed(1);
+  else if (corpRateLockedDiffering) taxPctEl.value = '';
   const stillDetecting = esiNetOnlyCount > 0 && resolvedIskRates.length === 0
     && connectedCharacters.some(c => !c.corpTaxDone) && !taxPctEl.dataset.userEdited;
-  taxPctEl.disabled = autoMode || corpRateActive;
-  taxModeLabel.className = 'tax-mode ' + (autoMode || corpRateActive ? 'auto' : 'manual');
+  taxPctEl.disabled = autoMode || corpRateActive || corpRateLockedDiffering;
+  taxModeLabel.className = 'tax-mode ' + (autoMode || corpRateActive || corpRateLockedDiffering ? 'auto' : 'manual');
   taxModeLabel.innerHTML = (autoMode || corpRateActive)
     ? `<span class="tag">● Auto-detected</span> — ${taxPctEl.value}%`
-    : stillDetecting
-      ? `<span class="tag">● Detecting…</span>`
-      : allIskResolved && uniqueIskRates.length > 1
-        ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueIskRates.join('%, ')}%), applied individually`
+    : corpRateLockedDiffering
+      ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueIskRates.join('%, ')}%), applied individually`
+      : stillDetecting
+        ? `<span class="tag">● Detecting…</span>`
         : resolvedIskRates.length > 0
           ? `<span class="tag">● Partially auto-detected</span> — the rate above is used for characters without a known corp rate`
           : `<span class="tag">● Manual mode</span> — enter your corp's ISK tax rate above`;
@@ -1202,17 +1286,19 @@ function render() {
   const uniqueLpRates = [...new Set(resolvedLpRates.map(r => r.toFixed(1)))];
   const allLpResolved = esiCharIds.length > 0 && resolvedLpRates.length === esiCharIds.length;
   const lpCorpRateActive = allLpResolved && uniqueLpRates.length === 1 && !lpTaxPctEl.dataset.userEdited;
+  const lpCorpRateLockedDiffering = allLpResolved && uniqueLpRates.length > 1 && !lpTaxPctEl.dataset.userEdited;
   if (lpCorpRateActive) lpTaxPctEl.value = resolvedLpRates[0].toFixed(1);
+  else if (lpCorpRateLockedDiffering) lpTaxPctEl.value = '';
   const lpStillDetecting = esiNetOnlyCount > 0 && resolvedLpRates.length === 0
     && connectedCharacters.some(c => !c.corpTaxDone) && !lpTaxPctEl.dataset.userEdited;
-  lpTaxPctEl.disabled = lpCorpRateActive;
-  lpTaxModeLabel.className = 'tax-mode ' + (lpCorpRateActive ? 'auto' : 'manual');
+  lpTaxPctEl.disabled = lpCorpRateActive || lpCorpRateLockedDiffering;
+  lpTaxModeLabel.className = 'tax-mode ' + (lpCorpRateActive || lpCorpRateLockedDiffering ? 'auto' : 'manual');
   lpTaxModeLabel.innerHTML = lpCorpRateActive
     ? `<span class="tag">● Auto-detected</span> — ${lpTaxPctEl.value}%`
-    : lpStillDetecting
-      ? `<span class="tag">● Detecting…</span>`
-      : allLpResolved && uniqueLpRates.length > 1
-        ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueLpRates.join('%, ')}%), applied individually`
+    : lpCorpRateLockedDiffering
+      ? `<span class="tag">● Auto-detected per character</span> — rates differ (${uniqueLpRates.join('%, ')}%), applied individually`
+      : lpStillDetecting
+        ? `<span class="tag">● Detecting…</span>`
         : resolvedLpRates.length > 0
           ? `<span class="tag">● Partially auto-detected</span> — the rate above is used for characters without a known corp rate`
           : `<span class="tag">● Manual mode</span> — enter your corp's LP tax rate above`;
@@ -1267,7 +1353,8 @@ function render() {
     }
   }
 
-  const sessions = groupSessions(sites, gapMinutes);
+  const events = siteClusters.map(enrichEventCluster);
+  const sessions = groupSessions(events, gapMinutes);
 
   // display totals: every filtered site counts, regardless of session size
   let totalNet = 0, totalGross = 0, totalLPGross = 0, totalLPNet = 0;
@@ -1277,13 +1364,13 @@ function render() {
   let rateNet = 0, rateLPNet = 0, totalActiveMs = 0;
   let unresolvedLpCount = 0;
   for (const sess of sessions) {
-    for (const s of sess) {
-      totalNet += s.net; totalGross += s.gross;
-      if (s.lpGross != null) { totalLPGross += s.lpGross; totalLPNet += s.lpNet; }
+    for (const ev of sess) {
+      totalNet += ev.net; totalGross += ev.gross;
+      if (ev.lpGross != null) { totalLPGross += ev.lpGross; totalLPNet += ev.lpNet; }
       else unresolvedLpCount++;
     }
     if (sess.length > 1) {
-      for (const s of sess) { rateNet += s.net; if (s.lpNet != null) rateLPNet += s.lpNet; }
+      for (const ev of sess) { rateNet += ev.net; if (ev.lpNet != null) rateLPNet += ev.lpNet; }
       totalActiveMs += sessionEstimatedDuration(sess).activeMs;
     }
   }
@@ -1334,24 +1421,34 @@ function render() {
     </div>
     <div class="cell">
       <div class="label">Sites completed</div>
-      <div class="value" style="color:var(--text)">${sites.length}</div>
+      <div class="value" style="color:var(--text)">${events.length}</div>
     </div>
   </div>`;
 
-  const summaryText = buildSummary(sites, sessions, iskPerHourCombined, filterMode, rate);
+  const summaryText = buildSummary(sites, events, sessions, iskPerHourCombined, filterMode, rate);
   html += `<div class="panel" style="margin-top:16px">
     <h2>Share summary</h2>
     <div class="summary-box" id="summaryBox">${summaryText.replace(/</g, '&lt;')}</div>
     <button class="copy-btn" id="copyBtn">Copy to clipboard</button>
   </div>`;
+  const heroHtml = html;
 
   const orderedSessions = [...sessions].reverse();
+  const allSessionsCollapsed = orderedSessions.length > 0
+    && orderedSessions.every(sess => collapsedSessionKeys.has(String(sess[0].date.getTime())));
+  let sessionsHtml = orderedSessions.length > 1
+    ? `<div style="display:flex; justify-content:flex-end; margin:16px 0 -6px">
+         <button class="copy-btn" id="toggleAllSessionsBtn" type="button">${allSessionsCollapsed ? 'Expand all' : 'Collapse all'}</button>
+       </div>`
+    : '';
   orderedSessions.forEach((sess, idx) => {
     const sessDuration = sess.length > 1 ? sessionEstimatedDuration(sess) : { activeMs: 0, avgGap: 0 };
     const dur = sessDuration.activeMs;
     const avgGap = sessDuration.avgGap;
-    const sessNet = sess.reduce((a, s) => a + s.net, 0);
-    const sessLPNet = sess.reduce((a, s) => a + (s.lpNet ?? 0), 0);
+    const sessNet = sess.reduce((a, ev) => a + ev.net, 0);
+    const sessLPNet = sess.reduce((a, ev) => a + (ev.lpNet ?? 0), 0);
+    const sessionKey = String(sess[0].date.getTime());
+    const isCollapsed = collapsedSessionKeys.has(sessionKey);
 
     let timelineHtml = '';
     if (sess.length > 1) {
@@ -1366,26 +1463,69 @@ function render() {
 
     let rows = '';
     for (let i = sess.length - 1; i >= 0; i--) {
-      const s = sess[i];
-      const prevGap = i > 0 ? s.date - sess[i-1].date : null;
+      const ev = sess[i];
+      const prevGap = i > 0 ? ev.date - sess[i-1].date : null;
       const durCell = prevGap !== null
         ? fmtDuration(prevGap)
         : (sess.length > 1 ? `≈${fmtDuration(avgGap)}` : '—');
-      const lpUnresolved = s.lpGross == null;
+      const lpUnresolved = ev.lpGross == null;
       const lpTitle = lpUnresolved ? ' title="Gross payout doesn\'t match a known null-sec site size — LP undetermined"' : '';
-      rows += `<tr>
-        <td>${fmtTime(s.date)}${connectedCharacters.length >= 2 && s.characterName ? ` <span style="color:var(--muted)">· ${escapeHtml(s.characterName)}</span>` : ''}</td>
-        <td class="num">${fmt(s.gross)}</td>
-        <td class="num neg">${s.taxAmount ? fmt(s.taxAmount) : '0'}</td>
-        <td class="num pos">${fmt(s.net)}</td>
-        <td class="num${lpUnresolved ? ' unknown' : ''}"${lpTitle}>${lpUnresolved ? '—' : fmt(s.lpGross)}</td>
-        <td class="num${lpUnresolved ? ' unknown' : ' pos'}"${lpTitle}>${lpUnresolved ? '—' : fmt(s.lpNet)}</td>
+      const isShared = ev.members.length >= 2;
+      // A single character running solo shows its name, same as before. Once
+      // several characters share this exact site, showing one name would be
+      // misleading — show a pilot count instead, with the full roster on hover.
+      let whoLabel = '';
+      if (connectedCharacters.length >= 2) {
+        if (ev.characterNames.length > 1) {
+          whoLabel = ` <span style="color:var(--muted)" title="${escapeHtml(ev.characterNames.join(', '))}">· ${ev.characterNames.length} pilots</span>`;
+        } else if (ev.characterNames.length === 1) {
+          whoLabel = ` <span style="color:var(--muted)">· ${escapeHtml(ev.characterNames[0])}</span>`;
+        }
+      }
+      const expandBtn = isShared
+        ? `<button class="event-expand-btn" type="button" title="Show per-pilot breakdown">▸</button>`
+        : '';
+      rows += `<tr class="event-row">
+        <td>${expandBtn}${fmtTime(ev.date)}${whoLabel}</td>
+        <td class="num">${fmt(ev.gross)}</td>
+        <td class="num neg">${ev.taxAmount ? fmt(ev.taxAmount) : '0'}</td>
+        <td class="num pos">${fmt(ev.net)}</td>
+        <td class="num${lpUnresolved ? ' unknown' : ''}"${lpTitle}>${lpUnresolved ? '—' : fmt(ev.lpGross)}</td>
+        <td class="num${lpUnresolved ? ' unknown' : ' pos'}"${lpTitle}>${lpUnresolved ? '—' : fmt(ev.lpNet)}</td>
         <td class="num">${durCell}</td>
       </tr>`;
+      // Per-pilot breakdown — same columns as the parent row minus Δ previous
+      // (time-spent only makes sense at the site level, not per pilot).
+      // Collapsed by default; toggled via the expand button above.
+      if (isShared) {
+        let pilotRows = '';
+        for (const m of ev.members) {
+          const mLpUnresolved = m.lpGross == null;
+          pilotRows += `<tr>
+            <td>${escapeHtml(m.characterName || '—')}</td>
+            <td class="num">${fmt(m.gross)}</td>
+            <td class="num neg">${m.taxAmount ? fmt(m.taxAmount) : '0'}</td>
+            <td class="num pos">${fmt(m.net)}</td>
+            <td class="num${mLpUnresolved ? ' unknown' : ''}">${mLpUnresolved ? '—' : fmt(m.lpGross)}</td>
+            <td class="num${mLpUnresolved ? ' unknown' : ' pos'}">${mLpUnresolved ? '—' : fmt(m.lpNet)}</td>
+          </tr>`;
+        }
+        rows += `<tr class="event-detail-row" style="display:none">
+          <td colspan="7">
+            <table class="pilot-detail-table">
+              <thead><tr>
+                <th>Pilot</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th>
+              </tr></thead>
+              <tbody>${pilotRows}</tbody>
+            </table>
+          </td>
+        </tr>`;
+      }
     }
 
-    html += `<div class="panel session-block">
+    sessionsHtml += `<div class="panel session-block${isCollapsed ? ' collapsed' : ''}" data-session-key="${sessionKey}">
       <div class="session-head">
+        <button class="session-collapse-btn" type="button" title="Collapse/expand this session">▾</button>
         <span class="name">Session ${idx + 1}</span>
         <span class="stat">${sess.length} sites · ${fmt(sessNet)} net ISK · ${fmt(sessLPNet)} net LP${dur ? ' · ' + fmtDuration(dur) : ''}</span>
       </div>
@@ -1399,10 +1539,10 @@ function render() {
     </div>`;
   });
 
-  resultsEl.innerHTML = html;
+  resultsHeroEl.innerHTML = heroHtml;
+  resultsSessionsEl.innerHTML = sessionsHtml;
   const characterOrder = getCharacterOrder(sites);
   updateContributionChart(sites, characterOrder);
-  updateTimelineChart(sites, characterOrder);
 
   const copyBtn = document.getElementById('copyBtn');
   if (copyBtn) {
