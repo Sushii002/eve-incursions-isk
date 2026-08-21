@@ -117,6 +117,14 @@
     align-items: start;
   }
 
+  /* Grid items default to min-width: auto, which floors them at their
+     content's intrinsic min-content width. Chart.js sets the canvas's
+     width/height as real pixel attributes on resize, and once that's been
+     set to a wide value, this column (and the whole grid) could no longer
+     shrink back down below it — the chart would grow with the window but
+     never shrink. min-width: 0 here removes that floor. */
+  main > div:last-child { min-width: 0; }
+
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; padding: 20px; }
     .hero-primary { grid-template-columns: 1fr; }
@@ -705,7 +713,7 @@
     </div>
     <div class="panel" id="contributionPanel" style="display:none; margin-top:16px; margin-bottom:16px;">
       <h2>Character Contribution</h2>
-      <div id="contributionChartWrap" style="position:relative;">
+      <div id="contributionChartWrap" style="position:relative; min-width:0;">
         <canvas id="contributionChart"></canvas>
       </div>
     </div>
