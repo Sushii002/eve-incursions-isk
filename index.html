@@ -83,7 +83,8 @@
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; padding: 20px; }
     .hero-primary { grid-template-columns: 1fr; }
-    .hero-secondary { grid-template-columns: 1fr 1fr; }
+    .hero-secondary.cols-5 { grid-template-columns: 1fr 1fr; }
+    .hero-secondary.cols-3 { grid-template-columns: 1fr 1fr; }
   }
 
   .panel {
@@ -322,7 +323,6 @@
 
   .hero-secondary {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
     gap: 1px;
     background: var(--border);
     border: 1px solid var(--border);
@@ -330,6 +330,9 @@
     overflow: hidden;
     margin-top: 10px;
   }
+
+  .hero-secondary.cols-5 { grid-template-columns: repeat(5, 1fr); }
+  .hero-secondary.cols-3 { grid-template-columns: repeat(3, 1fr); }
 
   .hero-secondary .cell {
     background: var(--panel);
@@ -1610,7 +1613,8 @@ function render() {
     html += `<div class="footnote" style="margin-top:8px">${unresolvedLpCount} site${unresolvedLpCount > 1 ? 's' : ''} with a gross payout that didn't match a known null-sec site size — LP left undetermined, excluded from LP totals and ISK/h (ISK + LP).</div>`;
   }
 
-  html += `<div class="hero-secondary">
+  html += `<div class="hero-secondary ${includeTaxes ? 'cols-5' : 'cols-3'}">
+    ${includeTaxes ? `
     <div class="cell">
       <div class="label">ISK before tax</div>
       <div class="value">${fmt(totalGross)}</div>
@@ -1626,7 +1630,15 @@ function render() {
     <div class="cell">
       <div class="label">LP after tax</div>
       <div class="value">${fmt(totalLPNet)}</div>
+    </div>` : `
+    <div class="cell">
+      <div class="label">ISK</div>
+      <div class="value">${fmt(totalGross)}</div>
     </div>
+    <div class="cell">
+      <div class="label">LP</div>
+      <div class="value">${fmt(totalLPGross)}</div>
+    </div>`}
     <div class="cell">
       <div class="label">Sites completed</div>
       <div class="value" style="color:var(--text)">${events.length}</div>
