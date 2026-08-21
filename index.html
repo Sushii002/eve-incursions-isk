@@ -973,7 +973,7 @@ function updateContributionChart(sites, order) {
 
 const filterButtons = document.querySelectorAll('.filter-buttons .filter-btn');
 
-const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d\s]+?)\s*ISK\s+([\d\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
+const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d,\s]+?)\s*ISK\s+([\d,\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
 
 // One entry per supported client language. Add a new language by adding one
 // object here — parsing, pairing and tax detection all key off these two sets.
@@ -1073,8 +1073,8 @@ function parseJournal(raw) {
   let m;
   while ((m = ENTRY_RE.exec(raw)) !== null) {
     const [, y, mo, d, h, mi, type, amountRaw, balanceRaw] = m;
-    const amount = parseInt(amountRaw.replace(/\s/g, ''), 10);
-    const balance = parseInt(balanceRaw.replace(/\s/g, ''), 10);
+    const amount = parseInt(amountRaw.replace(/[,\s]/g, ''), 10);
+    const balance = parseInt(balanceRaw.replace(/[,\s]/g, ''), 10);
     if (Number.isNaN(amount)) continue;
     const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
     entries.push({ type: type.trim(), amount, balance, date });
