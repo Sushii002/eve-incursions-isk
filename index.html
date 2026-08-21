@@ -364,10 +364,22 @@
   .event-expand-btn:hover { color: var(--amber); }
   .event-expand-btn.expanded { transform: rotate(90deg); }
 
-  .event-detail-row td { padding: 6px 10px 10px 30px; border-bottom: 1px solid #191f2a; }
+  .event-time-cell {
+    position: relative;
+    padding-left: 28px;
+  }
+  .event-time-gutter {
+    position: absolute;
+    left: 10px;
+    top: 7px;
+  }
+
+  .event-detail-row td { padding: 6px 10px 10px 26px; border-bottom: 1px solid #191f2a; }
   .pilot-detail-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
+    box-sizing: border-box;
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
     background: #0d1017;
@@ -376,15 +388,15 @@
   }
   .pilot-detail-table th {
     text-align: left;
-    font-size: 10px;
+    font-size: 10.5px;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.06em;
     color: var(--muted);
     font-weight: 500;
-    padding: 5px 8px;
+    padding: 6px 10px;
     border-bottom: 1px solid var(--border);
   }
-  .pilot-detail-table td { padding: 5px 8px; border-bottom: 1px solid #191f2a; color: var(--text); }
+  .pilot-detail-table td { padding: 7px 10px; border-bottom: 1px solid #191f2a; color: var(--text); }
   .pilot-detail-table tr:last-child td { border-bottom: none; }
 
   .timeline {
@@ -412,7 +424,16 @@
     border-collapse: collapse;
     font-family: 'JetBrains Mono', monospace;
     font-size: 12px;
+    table-layout: fixed;
   }
+
+  /* Shared column proportions between the session table and the nested
+     per-pilot breakdown table, so the two headers line up instead of each
+     table auto-sizing its columns independently off its own content. */
+  .col-who { width: 24%; }
+  .col-money { width: 13%; }
+  .col-lp { width: 11%; }
+  .col-delta { width: 15%; }
 
   th {
     text-align: left;
@@ -684,7 +705,9 @@
     </div>
     <div class="panel" id="contributionPanel" style="display:none; margin-top:16px; margin-bottom:16px;">
       <h2>Character Contribution</h2>
-      <canvas id="contributionChart" height="140"></canvas>
+      <div id="contributionChartWrap" style="position:relative;">
+        <canvas id="contributionChart"></canvas>
+      </div>
     </div>
     <div id="resultsSessions"></div>
   </div>
@@ -701,6 +724,43 @@ const taxModeLabel = document.getElementById('taxModeLabel');
 const lpTaxModeLabel = document.getElementById('lpTaxModeLabel');
 const resultsHeroEl = document.getElementById('resultsHero');
 const resultsSessionsEl = document.getElementById('resultsSessions');
+
+// Percentage-based colgroups can't stay aligned between the outer session
+// table and the indented nested pilot table: the nested table's total width
+// is smaller (the wrapper <td>'s indent padding eats into it), so the same
+// percentage always resolves to a smaller pixel width — and that shortfall
+// compounds column after column, growing with the viewport. Percentages
+// can't fix this; only measuring the outer table's real rendered widths and
+// applying them directly (compensating the first column for the indent) can.
+function syncPilotDetailColumns(detailRow) {
+  const eventRow = detailRow.previousElementSibling;
+  if (!eventRow) return;
+  const outerTable = eventRow.closest('table');
+  const innerTable = detailRow.querySelector('.pilot-detail-table');
+  if (!outerTable || !innerTable) return;
+  const outerHeaderCells = outerTable.tHead ? [...outerTable.tHead.rows[0].cells] : [];
+  const innerCols = [...innerTable.querySelectorAll('colgroup col')];
+  if (outerHeaderCells.length !== innerCols.length) return;
+  const wrapperTd = detailRow.querySelector('td[colspan]');
+  const indentLeft = wrapperTd ? parseFloat(window.getComputedStyle(wrapperTd).paddingLeft) || 0 : 0;
+  outerHeaderCells.forEach((th, i) => {
+    let w = th.getBoundingClientRect().width;
+    if (i === 0) w -= indentLeft; // column 2+ then start at the same absolute x as the outer table
+    innerCols[i].style.width = Math.max(w, 0) + 'px';
+  });
+}
+
+function syncAllExpandedPilotTables() {
+  resultsSessionsEl.querySelectorAll('.event-detail-row').forEach(row => {
+    if (row.style.display !== 'none') syncPilotDetailColumns(row);
+  });
+}
+let resyncPilotTablesRaf = null;
+window.addEventListener('resize', () => {
+  if (resyncPilotTablesRaf) cancelAnimationFrame(resyncPilotTablesRaf);
+  resyncPilotTablesRaf = requestAnimationFrame(syncAllExpandedPilotTables);
+});
+
 resultsSessionsEl.addEventListener('click', (e) => {
   const toggleAllBtn = e.target.closest('#toggleAllSessionsBtn');
   if (toggleAllBtn) {
@@ -712,6 +772,7 @@ resultsSessionsEl.addEventListener('click', (e) => {
       else collapsedSessionKeys.delete(b.dataset.sessionKey);
     });
     toggleAllBtn.textContent = allCollapsed ? 'Collapse all' : 'Expand all';
+    if (!allCollapsed) requestAnimationFrame(syncAllExpandedPilotTables);
     return;
   }
   const btn = e.target.closest('.session-collapse-btn');
@@ -730,6 +791,7 @@ resultsSessionsEl.addEventListener('click', (e) => {
       const expand = detailRow.style.display === 'none';
       detailRow.style.display = expand ? 'table-row' : 'none';
       expandBtn.classList.toggle('expanded', expand);
+      if (expand) syncPilotDetailColumns(detailRow);
     }
   }
 });
@@ -763,36 +825,61 @@ function getCharacterOrder(sites) {
 // Bar chart: net ISK contributed per connected character over the currently
 // filtered period. Only meaningful with 2+ characters — with one, there's
 // nothing to compare.
+const contributionChartWrapEl = document.getElementById('contributionChartWrap');
+
+// Picks one consistent unit for the whole axis (based on the largest value),
+// rather than switching units tick-by-tick — keeps "0.5B, 1B, 1.5B" instead
+// of a jarring mix like "500M, 1B, 1.5B" on the same axis.
+function pickCompactUnit(maxVal) {
+  const abs = Math.abs(maxVal);
+  if (abs >= 1e9) return { div: 1e9, suffix: 'B' };
+  if (abs >= 1e6) return { div: 1e6, suffix: 'M' };
+  if (abs >= 1e3) return { div: 1e3, suffix: 'K' };
+  return { div: 1, suffix: '' };
+}
+function fmtWithUnit(n, unit) {
+  if (n === 0) return '0';
+  if (unit.div === 1) return fmt(n);
+  return (n / unit.div).toFixed(1).replace(/\.0$/, '') + unit.suffix;
+}
+
 function updateContributionChart(sites, order) {
   if (connectedCharacters.length < 2 || order.length < 2) { hideContributionChart(); return; }
 
   const labels = order.map(e => e.label);
   const data = order.map(e => e.net);
   const colors = labels.map((_, i) => CHART_PALETTE[i % CHART_PALETTE.length]);
+  const unit = pickCompactUnit(Math.max(...data, 0));
 
   contributionPanelEl.style.display = 'block';
+  // Height scales with the number of characters instead of stretching a
+  // couple of bars to fill a fixed tall canvas — that's what made 2-3
+  // characters render as huge, near-full-height slabs.
+  contributionChartWrapEl.style.height = Math.min(420, Math.max(90, order.length * 46 + 40)) + 'px';
 
   if (contributionChart) {
     contributionChart.data.labels = labels;
     contributionChart.data.datasets[0].data = data;
     contributionChart.data.datasets[0].backgroundColor = colors;
+    contributionChart.options.scales.x.ticks.callback = v => fmtWithUnit(v, unit);
     contributionChart.update();
     return;
   }
 
   contributionChart = new Chart(contributionCanvasEl, {
     type: 'bar',
-    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 3 }] },
+    data: { labels, datasets: [{ data, backgroundColor: colors, borderRadius: 3, maxBarThickness: 34 }] },
     options: {
       indexAxis: 'y',
       responsive: true,
+      maintainAspectRatio: false,
       plugins: {
         legend: { display: false },
         tooltip: { callbacks: { label: ctx => fmt(ctx.parsed.x) + ' net ISK' } }
       },
       scales: {
         x: {
-          ticks: { color: '#7a8699', font: { family: 'JetBrains Mono' }, callback: v => fmt(v) },
+          ticks: { color: '#7a8699', font: { family: 'JetBrains Mono' }, callback: v => fmtWithUnit(v, unit) },
           grid: { color: '#232a38' }
         },
         y: {
@@ -1486,7 +1573,7 @@ function render() {
         ? `<button class="event-expand-btn" type="button" title="Show per-pilot breakdown">▸</button>`
         : '';
       rows += `<tr class="event-row">
-        <td>${expandBtn}${fmtTime(ev.date)}${whoLabel}</td>
+        <td class="event-time-cell"><span class="event-time-gutter">${expandBtn}</span>${fmtTime(ev.date)}${whoLabel}</td>
         <td class="num">${fmt(ev.gross)}</td>
         <td class="num neg">${ev.taxAmount ? fmt(ev.taxAmount) : '0'}</td>
         <td class="num pos">${fmt(ev.net)}</td>
@@ -1494,9 +1581,12 @@ function render() {
         <td class="num${lpUnresolved ? ' unknown' : ' pos'}"${lpTitle}>${lpUnresolved ? '—' : fmt(ev.lpNet)}</td>
         <td class="num">${durCell}</td>
       </tr>`;
-      // Per-pilot breakdown — same columns as the parent row minus Δ previous
-      // (time-spent only makes sense at the site level, not per pilot).
-      // Collapsed by default; toggled via the expand button above.
+      // Per-pilot breakdown, in its own boxed nested table (collapsed by
+      // default). It shares the outer table's exact column widths (via the
+      // same .col-who/.col-money/.col-lp classes + a blank 7th column
+      // standing in for Δ previous, which doesn't apply per pilot) so its
+      // header lines up with the outer header instead of auto-sizing off
+      // its own narrower content.
       if (isShared) {
         let pilotRows = '';
         for (const m of ev.members) {
@@ -1508,13 +1598,17 @@ function render() {
             <td class="num pos">${fmt(m.net)}</td>
             <td class="num${mLpUnresolved ? ' unknown' : ''}">${mLpUnresolved ? '—' : fmt(m.lpGross)}</td>
             <td class="num${mLpUnresolved ? ' unknown' : ' pos'}">${mLpUnresolved ? '—' : fmt(m.lpNet)}</td>
+            <td class="num" style="color:var(--muted)">—</td>
           </tr>`;
         }
         rows += `<tr class="event-detail-row" style="display:none">
           <td colspan="7">
             <table class="pilot-detail-table">
+              <colgroup>
+                <col class="col-who"><col class="col-money"><col class="col-money"><col class="col-money"><col class="col-lp"><col class="col-lp"><col class="col-delta">
+              </colgroup>
               <thead><tr>
-                <th>Pilot</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th>
+                <th>Pilot</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th><th></th>
               </tr></thead>
               <tbody>${pilotRows}</tbody>
             </table>
@@ -1531,6 +1625,9 @@ function render() {
       </div>
       ${timelineHtml}
       <table>
+        <colgroup>
+          <col class="col-who"><col class="col-money"><col class="col-money"><col class="col-money"><col class="col-lp"><col class="col-lp"><col class="col-delta">
+        </colgroup>
         <thead><tr>
           <th>Time</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th><th class="num">Δ previous</th>
         </tr></thead>
