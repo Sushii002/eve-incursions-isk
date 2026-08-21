@@ -48,43 +48,6 @@
 
   .header-main { flex: 1; min-width: 280px; }
 
-  .header-langs {
-    flex-shrink: 0;
-    text-align: right;
-  }
-
-  .header-langs .langs-label {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 10.5px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--muted);
-    margin-bottom: 8px;
-  }
-
-  .lang-pills {
-    display: flex;
-    gap: 6px;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    max-width: 220px;
-  }
-
-  .lang-pill {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 11px;
-    padding: 4px 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    color: var(--muted);
-  }
-
-  .lang-pill.active {
-    border-color: var(--amber);
-    color: var(--amber);
-    background: var(--amber-glow);
-  }
-
   header .eyebrow {
     font-family: 'JetBrains Mono', monospace;
     font-size: 11px;
@@ -117,20 +80,10 @@
     align-items: start;
   }
 
-  /* Grid items default to min-width: auto, which floors them at their
-     content's intrinsic min-content width. Chart.js sets the canvas's
-     width/height as real pixel attributes on resize, and once that's been
-     set to a wide value, this column (and the whole grid) could no longer
-     shrink back down below it — the chart would grow with the window but
-     never shrink. min-width: 0 here removes that floor. */
-  main > div:last-child { min-width: 0; }
-
   @media (max-width: 900px) {
     main { grid-template-columns: 1fr; padding: 20px; }
     .hero-primary { grid-template-columns: 1fr; }
     .hero-secondary { grid-template-columns: 1fr 1fr; }
-    .header-langs { text-align: left; }
-    .lang-pills { justify-content: flex-start; }
   }
 
   .panel {
@@ -151,6 +104,70 @@
     color: var(--muted);
     margin: 0 0 12px;
   }
+
+  .panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .panel-head h2 { margin: 0; }
+
+  .panel-desc {
+    display: block;
+    font-size: 10.5px;
+    color: #4c5566;
+    margin-bottom: 12px;
+  }
+
+  .switch {
+    position: relative;
+    display: inline-block;
+    width: 38px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+
+  .switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+  }
+
+  .switch-track {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    background: #0d1017;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .switch-track::before {
+    content: "";
+    position: absolute;
+    height: 14px;
+    width: 14px;
+    left: 2px;
+    bottom: 2px;
+    background: var(--muted);
+    border-radius: 50%;
+    transition: transform 0.15s, background 0.15s;
+  }
+
+  .switch input:checked + .switch-track {
+    background: var(--amber-glow);
+    border-color: var(--amber);
+  }
+
+  .switch input:checked + .switch-track::before {
+    transform: translateX(18px);
+    background: var(--amber);
+  }
+
+  .panel.panel-disabled .field-row { display: none; }
 
   textarea {
     width: 100%;
@@ -204,9 +221,34 @@
     opacity: 0.8;
   }
 
+  /* Used on inputs that sit alone in a field-row (no sibling field to share
+     width with) so they don't stretch to the panel's full width. Label and
+     hint stay full-width for normal text wrapping — only the input itself
+     shrinks. */
+  .field input.input-compact {
+    width: auto;
+    max-width: 130px;
+  }
+
   .field .hint {
     font-size: 10.5px;
     color: #4c5566;
+  }
+
+  /* Puts the label/hint on the left and the input on the right, instead of
+     stacked — used for standalone fields (ISK per LP, Session cutoff) that
+     don't need the input to take the field's full width. */
+  .field.field-inline {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .field-inline-text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
   }
 
   .tax-mode {
@@ -276,15 +318,6 @@
     font-size: 32px;
     color: var(--amber);
     line-height: 1;
-  }
-
-  .hero-primary .cell-full {
-    grid-column: 1 / -1;
-    border-bottom: 1px solid var(--amber);
-  }
-
-  .hero-primary .cell-full .value {
-    font-size: 40px;
   }
 
   .hero-secondary {
@@ -619,6 +652,15 @@
     text-decoration: none;
   }
   .site-title-link:hover { color: var(--amber); }
+
+  .header-logo {
+    flex-shrink: 0;
+    width: 68px;
+    height: 68px;
+    align-self: center;
+    margin-right: 28px;
+    filter: drop-shadow(0 0 10px var(--amber-glow));
+  }
 </style>
 </head>
 <body>
@@ -629,15 +671,16 @@
     <h1><a href="/" class="site-title-link">ISK/h Calculator</a></h1>
     <p>Paste your in-game wallet lines, or connect directly to EVE to pull them automatically. Built for null-sec incursion fleets — the calculator detects each completed site, works out the corp tax on ISK and LP, and gives you your real ISK per hour.</p>
   </div>
-  <div class="header-langs">
-    <div class="langs-label">Supported languages</div>
-    <div class="lang-pills">
-      <span class="lang-pill active">English</span>
-      <span class="lang-pill active">Español</span>
-      <span class="lang-pill active">Русский</span>
-      <span class="lang-pill active">Français</span>
-    </div>
-  </div>
+  <svg class="header-logo" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <polygon points="32,6 58,32 32,58 6,32" fill="none" stroke="url(#headerLogoGrad)" stroke-width="4.5"/>
+    <circle cx="32" cy="32" r="5" fill="url(#headerLogoGrad)"/>
+    <defs>
+      <linearGradient id="headerLogoGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="var(--amber)"/>
+        <stop offset="100%" stop-color="var(--red)"/>
+      </linearGradient>
+    </defs>
+  </svg>
 </header>
 
 <main>
@@ -667,19 +710,35 @@
       </div>
     </div>
 
-    <div class="panel">
-      <h2>Settings</h2>
+    <div class="panel" id="lpPanel">
+      <div class="panel-head">
+        <h2>Loyalty Points</h2>
+        <label class="switch">
+          <input type="checkbox" id="lpToggle">
+          <span class="switch-track"></span>
+        </label>
+      </div>
+      <span class="hint panel-desc">Add LP to your earnings.</span>
       <div class="field-row">
-        <div class="field">
-          <label for="rate">ISK per LP</label>
-          <input type="number" id="rate" value="1100" min="0" step="50">
-          <span class="hint">Adjust to your LP market</span>
-        </div>
-        <div class="field">
-          <label for="gap">Session cutoff (min)</label>
-          <input type="number" id="gap" value="30" min="1" step="5">
+        <div class="field field-inline">
+          <div class="field-inline-text">
+            <label for="rate">ISK per LP</label>
+            <span class="hint">Adjust to your LP market</span>
+          </div>
+          <input type="number" id="rate" class="input-compact" value="1100" min="0" step="50">
         </div>
       </div>
+    </div>
+
+    <div class="panel" id="taxPanel">
+      <div class="panel-head">
+        <h2>Taxes</h2>
+        <label class="switch">
+          <input type="checkbox" id="taxToggle" checked>
+          <span class="switch-track"></span>
+        </label>
+      </div>
+      <span class="hint panel-desc">Remove taxes from your earnings.</span>
       <div class="field-row">
         <div class="field">
           <label for="taxPct">Corp ISK tax rate (%)</label>
@@ -696,7 +755,13 @@
 
     <div class="panel">
       <h2>Filter data</h2>
-      <div class="filter-buttons">
+      <div class="field-row">
+        <div class="field field-inline">
+          <label for="gap" style="margin:0">Session cutoff (min)</label>
+          <input type="number" id="gap" class="input-compact" value="30" min="1" step="5">
+        </div>
+      </div>
+      <div class="filter-buttons" style="margin-top:12px">
         <button class="filter-btn active" data-filter="all">All</button>
         <button class="filter-btn" data-filter="session">Last session</button>
         <button class="filter-btn" data-filter="24h">Last 24h</button>
@@ -713,7 +778,7 @@
     </div>
     <div class="panel" id="contributionPanel" style="display:none; margin-top:16px; margin-bottom:16px;">
       <h2>Character Contribution</h2>
-      <div id="contributionChartWrap" style="position:relative; min-width:0;">
+      <div id="contributionChartWrap" style="position:relative;">
         <canvas id="contributionChart"></canvas>
       </div>
     </div>
@@ -725,9 +790,13 @@
 <script>
 const rawEl = document.getElementById('raw');
 const rateEl = document.getElementById('rate');
+const lpToggleEl = document.getElementById('lpToggle');
+const lpPanelEl = document.getElementById('lpPanel');
 const gapEl = document.getElementById('gap');
 const taxPctEl = document.getElementById('taxPct');
 const lpTaxPctEl = document.getElementById('lpTaxPct');
+const taxToggleEl = document.getElementById('taxToggle');
+const taxPanelEl = document.getElementById('taxPanel');
 const taxModeLabel = document.getElementById('taxModeLabel');
 const lpTaxModeLabel = document.getElementById('lpTaxModeLabel');
 const resultsHeroEl = document.getElementById('resultsHero');
@@ -899,7 +968,7 @@ function updateContributionChart(sites, order) {
   });
 }
 
-const filterButtons = document.querySelectorAll('.filter-btn');
+const filterButtons = document.querySelectorAll('.filter-buttons .filter-btn');
 
 const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d\s]+?)\s*ISK\s+([\d\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
 
@@ -964,6 +1033,36 @@ let filterMode = 'all';
 // change) even though the session array itself is rebuilt each time.
 const collapsedSessionKeys = new Set();
 let currentMode = 'paste';
+
+// Global display preference: ISK Only (default) vs ISK + LP. Applies to the
+// hero-primary and the Share Summary, regardless of mode (Paste/Connect) or
+// number of connected characters. Persisted across refreshes — unlike
+// collapsedSessionKeys above, this is a display setting, not per-session UI
+// state, so it survives a reload rather than just surviving re-renders.
+let includeLp = localStorage.getItem('spawn_includeLp') === 'true';
+function setIncludeLp(value) {
+  includeLp = value;
+  localStorage.setItem('spawn_includeLp', String(value));
+  lpToggleEl.checked = includeLp;
+  lpPanelEl.classList.toggle('panel-disabled', !includeLp);
+  rateEl.disabled = !includeLp;
+  render();
+}
+
+// Same idea as includeLp above, but for the Taxes panel: default ON (unlike
+// LP's default OFF), and turning it off removes the tax deduction from
+// what's displayed — see the includeTaxes checks in render(). Gross
+// reconstruction (and LP site matching) still always uses the real rate.
+let includeTaxes = localStorage.getItem('spawn_includeTaxes') !== 'false';
+function setIncludeTaxes(value) {
+  includeTaxes = value;
+  localStorage.setItem('spawn_includeTaxes', String(value));
+  taxToggleEl.checked = includeTaxes;
+  taxPanelEl.classList.toggle('panel-disabled', !includeTaxes);
+  taxPctEl.disabled = !includeTaxes;
+  lpTaxPctEl.disabled = !includeTaxes;
+  render();
+}
 
 function parseJournal(raw) {
   const entries = [];
@@ -1196,11 +1295,11 @@ function applyFilter(allSites, allSessions, mode) {
   return allSites.filter(s => s.date.getTime() >= cutoff);
 }
 
-function buildSummary(sites, events, sessions, iskPerHourCombined, filterMode, rate) {
+function buildSummary(sites, events, sessions, iskPerHourDisplay, filterMode, rate) {
   if (!sites.length) return '';
   const totalNet = sites.reduce((a, s) => a + s.net, 0);
   const totalLPNet = sites.reduce((a, s) => a + (s.lpNet ?? 0), 0);
-  const totalEarned = totalNet + totalLPNet * rate;
+  const totalEarned = includeLp ? (totalNet + totalLPNet * rate) : totalNet;
   const durations = [];
   for (const sess of sessions) {
     for (let i = 1; i < sess.length; i++) durations.push(sess[i].date - sess[i - 1].date);
@@ -1243,8 +1342,9 @@ function buildSummary(sites, events, sessions, iskPerHourCombined, filterMode, r
   if (connectedCharacters.length >= 2) {
     lines.push(`▸ Characters: ${connectedCharacters.length}`);
   }
-  lines.push(`▸ ISK/h (ISK + LP): ${fmt(iskPerHourCombined)} ISK`);
-  lines.push(`▸ Total Earned (ISK + LP): ${fmt(totalEarned)} ISK`);
+  const lpSuffix = includeLp ? 'ISK + LP' : 'ISK Only';
+  lines.push(`▸ ISK/h (${lpSuffix}): ${fmt(iskPerHourDisplay)} ISK`);
+  lines.push(`▸ Total Earned (${lpSuffix}): ${fmt(totalEarned)} ISK`);
   lines.push(`▸ Sites Completed: ${sitesCompletedLine}`);
   lines.push(durations.length
     ? `▸ Site Duration: ${fmtDuration(minMs)} ~ ${fmtDuration(maxMs)} (avg ${fmtMinSec(avgMs)})`
@@ -1291,7 +1391,7 @@ function render() {
       ? (connectedCharacters.length > 0
           ? '<div class="empty-state">No corporate reward payout found in this wallet journal. Complete at least one incursion site, then hit Refresh.</div>'
           : '<div class="empty-state">Log in with EVE Online to pull your wallet journal automatically.</div>')
-      : '<div class="empty-state">No "Corporate Reward Payout" line detected. Check the pasted format — supported EVE clients: English, Español, Русский, Français.</div>';
+      : '<div class="empty-state">No "Corporate Reward Payout" line detected. Check the pasted format — supported EVE clients: <strong>English</strong>, <strong>Español</strong>, <strong>Русский</strong>, <strong>Français</strong>.</div>';
     resultsSessionsEl.innerHTML = '';
     taxModeLabel.innerHTML = '';
     lpTaxModeLabel.innerHTML = '';
@@ -1365,7 +1465,7 @@ function render() {
   else if (corpRateLockedDiffering) taxPctEl.value = '';
   const stillDetecting = esiNetOnlyCount > 0 && resolvedIskRates.length === 0
     && connectedCharacters.some(c => !c.corpTaxDone) && !taxPctEl.dataset.userEdited;
-  taxPctEl.disabled = autoMode || corpRateActive || corpRateLockedDiffering;
+  taxPctEl.disabled = !includeTaxes || autoMode || corpRateActive || corpRateLockedDiffering;
   taxModeLabel.className = 'tax-mode ' + (autoMode || corpRateActive || corpRateLockedDiffering ? 'auto' : 'manual');
   taxModeLabel.innerHTML = (autoMode || corpRateActive)
     ? `<span class="tag">● Auto-detected</span> — ${taxPctEl.value}%`
@@ -1386,7 +1486,7 @@ function render() {
   else if (lpCorpRateLockedDiffering) lpTaxPctEl.value = '';
   const lpStillDetecting = esiNetOnlyCount > 0 && resolvedLpRates.length === 0
     && connectedCharacters.some(c => !c.corpTaxDone) && !lpTaxPctEl.dataset.userEdited;
-  lpTaxPctEl.disabled = lpCorpRateActive || lpCorpRateLockedDiffering;
+  lpTaxPctEl.disabled = !includeTaxes || lpCorpRateActive || lpCorpRateLockedDiffering;
   lpTaxModeLabel.className = 'tax-mode ' + (lpCorpRateActive || lpCorpRateLockedDiffering ? 'auto' : 'manual');
   lpTaxModeLabel.innerHTML = lpCorpRateActive
     ? `<span class="tag">● Auto-detected</span> — ${lpTaxPctEl.value}%`
@@ -1403,35 +1503,48 @@ function render() {
     // Prefer this site's own character's corp rate; fall back to the shared
     // manual field for paste-mode entries or characters we couldn't resolve.
     const charIskRate = s.characterId != null ? corpTaxByChar[s.characterId] : null;
-    const effectiveTaxPct = charIskRate != null ? charIskRate : manualTaxPct;
+    // Real corp rate — always used to reconstruct gross from net for ESI
+    // net-only entries and to look up LP, regardless of the Taxes toggle.
+    // The toggle only controls whether tax is subtracted from what's shown.
+    const realTaxPct = charIskRate != null ? charIskRate : manualTaxPct;
     const charLpRate = s.characterId != null ? corpLpTaxByChar[s.characterId] : null;
-    const effectiveLpTaxPct = charLpRate != null ? charLpRate : manualLpTaxPct;
+    const realLpTaxPct = charLpRate != null ? charLpRate : manualLpTaxPct;
 
     if (s.esiNetOnly) {
       // ESI's character wallet only ever gives us the post-tax net amount —
       // the tax line itself lives in the corp's wallet, which we can't read
-      // with a character-scoped token. Reconstruct gross from the ISK tax
-      // rate: net = gross × (1 - p), so gross = net / (1 - p).
-      const p = effectiveTaxPct / 100;
-      s.net = s.netAmount;
+      // with a character-scoped token. Reconstruct gross from the real ISK
+      // tax rate: net = gross × (1 - p), so gross = net / (1 - p). This
+      // reconstruction must always use the real rate — it's how the site's
+      // gross (and therefore its LP) gets identified — never the toggle.
+      const p = realTaxPct / 100;
       if (p > 0 && p < 1) {
         s.gross = s.netAmount / (1 - p);
-        s.taxAmount = s.net - s.gross; // negative
       } else {
         s.gross = s.netAmount;
+      }
+      s.net = includeTaxes ? s.netAmount : s.gross;
+      s.taxAmount = s.net - s.gross; // 0 when the toggle is off
+    } else if (s.tax !== null) {
+      if (includeTaxes) {
+        s.net = s.gross + s.tax; // tax already negative
+        s.taxAmount = s.tax;
+      } else {
+        // Journal carried an explicit tax line, but the panel is off —
+        // ignore the real deduction and treat the payout as pre-tax.
+        s.net = s.gross;
         s.taxAmount = 0;
       }
-    } else if (s.tax !== null) {
-      s.net = s.gross + s.tax; // tax already negative
-      s.taxAmount = s.tax;
     } else {
-      s.taxAmount = -Math.round(s.gross * effectiveTaxPct / 100);
+      s.taxAmount = includeTaxes ? -Math.round(s.gross * realTaxPct / 100) : 0;
       s.net = s.gross + s.taxAmount;
     }
     // LP tax is a separate corp setting from ISK tax (can be a different %
     // in-game) — always reconstructed from its own dedicated rate, never
-    // derived from the ISK ratio above.
-    const lpP = effectiveLpTaxPct / 100;
+    // derived from the ISK ratio above. The site lookup below always uses
+    // the real (reconstructed) gross, so it still resolves LP correctly
+    // even when the toggle hides the ISK tax deduction.
+    const lpP = includeTaxes ? realLpTaxPct / 100 : 0;
     const siteEntry = matchSiteEntry(s.gross);
     if (!siteEntry) {
       // Gross payout doesn't match any documented null-sec site tier —
@@ -1475,25 +1588,25 @@ function render() {
 
   const isolatedCount = sessions.filter(s => s.length === 1).reduce((a, s) => a + s.length, 0);
 
+  const lpSuffix = includeLp ? 'ISK + LP' : 'ISK Only';
+  const totalEarnedDisplay = includeLp ? (totalNet + totalLPNet * rate) : totalNet;
+  const iskPerHourDisplay = includeLp ? iskPerHourCombined : iskPerHourNet;
+
   let html = '';
   html += `<div class="hero-primary">
-    <div class="cell cell-full">
-      <div class="label">Total Earned (ISK + LP)</div>
-      <div class="value">${fmt(totalNet + totalLPNet * rate)}</div>
+    <div class="cell">
+      <div class="label">Total Earned (${lpSuffix})</div>
+      <div class="value">${fmt(totalEarnedDisplay)}</div>
     </div>
     <div class="cell">
-      <div class="label">ISK/h (ISK + LP)</div>
-      <div class="value">${totalHours > 0 ? fmt(iskPerHourCombined) : '—'}</div>
-    </div>
-    <div class="cell">
-      <div class="label">ISK/h (ISK Only)</div>
-      <div class="value">${totalHours > 0 ? fmt(iskPerHourNet) : '—'}</div>
+      <div class="label">ISK/h (${lpSuffix})</div>
+      <div class="value">${totalHours > 0 ? fmt(iskPerHourDisplay) : '—'}</div>
     </div>
   </div>`;
   if (isolatedCount > 0) {
     html += `<div class="footnote" style="margin-top:8px">${isolatedCount} site${isolatedCount > 1 ? 's' : ''} with no neighbor within the session cutoff — included in the totals below, excluded from the ISK/h rate (no measurable duration).</div>`;
   }
-  if (unresolvedLpCount > 0) {
+  if (includeLp && unresolvedLpCount > 0) {
     html += `<div class="footnote" style="margin-top:8px">${unresolvedLpCount} site${unresolvedLpCount > 1 ? 's' : ''} with a gross payout that didn't match a known null-sec site size — LP left undetermined, excluded from LP totals and ISK/h (ISK + LP).</div>`;
   }
 
@@ -1520,7 +1633,7 @@ function render() {
     </div>
   </div>`;
 
-  const summaryText = buildSummary(sites, events, sessions, iskPerHourCombined, filterMode, rate);
+  const summaryText = buildSummary(sites, events, sessions, iskPerHourDisplay, filterMode, rate);
   html += `<div class="panel" style="margin-top:16px">
     <h2>Share summary</h2>
     <div class="summary-box" id="summaryBox">${summaryText.replace(/</g, '&lt;')}</div>
@@ -2051,6 +2164,19 @@ async function handleOAuthRedirect() {
 modeTabs.forEach(btn => {
   btn.addEventListener('click', () => setMode(btn.dataset.mode));
 });
+
+lpToggleEl.addEventListener('change', () => setIncludeLp(lpToggleEl.checked));
+// Reflect the persisted preference in the toggle's initial visual state
+// (the value itself was already read from localStorage above).
+lpToggleEl.checked = includeLp;
+lpPanelEl.classList.toggle('panel-disabled', !includeLp);
+rateEl.disabled = !includeLp;
+
+taxToggleEl.addEventListener('change', () => setIncludeTaxes(taxToggleEl.checked));
+taxToggleEl.checked = includeTaxes;
+taxPanelEl.classList.toggle('panel-disabled', !includeTaxes);
+taxPctEl.disabled = !includeTaxes;
+lpTaxPctEl.disabled = !includeTaxes;
 
 ssoLoginBtn.addEventListener('click', () => {
   startEsiLogin().catch(err => showSsoError('Could not start login: ' + err.message));
