@@ -636,6 +636,29 @@
     margin-top: 2px;
   }
 
+  .crefresh {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .crefresh .crefresh-countdown {
+    color: var(--muted);
+  }
+
+  .refresh-now-btn {
+    background: none;
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    color: var(--amber);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 3px 8px;
+    cursor: pointer;
+  }
+  .refresh-now-btn:hover { background: var(--amber-glow); }
+  .refresh-now-btn:disabled { opacity: 0.5; cursor: default; }
+
   .logout-btn {
     margin-left: auto;
     background: none;
@@ -1840,8 +1863,19 @@ lpTaxPctEl.addEventListener('input', () => { lpTaxPctEl.dataset.userEdited = '1'
 // site at the same moment on two accounts and both will count.
 // ============================================================
 
-const ESI_CLIENT_ID = '6664f2fd5ec24b0f95059880146547dc';
-const ESI_REDIRECT_URI = 'https://incursions-isk.vercel.app/';
+// Dev/prod EVE app switch — CCP's SSO requires the redirect_uri sent in the
+// auth request to exactly match one registered on the app, and each EVE
+// Developers app has its own client_id. Rather than editing this file by
+// hand before every test, pick the pair based on where the page is actually
+// being served from. Dev testing happens on a Vercel preview deployment
+// (not localhost), so the check is against that preview hostname.
+const IS_DEV_ENV = window.location.hostname === 'draft-incursions-isk.vercel.app';
+const ESI_CLIENT_ID = IS_DEV_ENV
+  ? '723b316899af435cab4967bdbb4b1f5c'
+  : '6664f2fd5ec24b0f95059880146547dc';
+const ESI_REDIRECT_URI = IS_DEV_ENV
+  ? 'https://draft-incursions-isk.vercel.app/'
+  : 'https://incursions-isk.vercel.app/';
 const ESI_SCOPE = 'esi-wallet.read_character_wallet.v1';
 const ESI_AUTH_URL = 'https://login.eveonline.com/v2/oauth/authorize/';
 // CCP replaced per-route URL versioning with a single date-based header for
@@ -1850,6 +1884,11 @@ const ESI_AUTH_URL = 'https://login.eveonline.com/v2/oauth/authorize/';
 const ESI_COMPATIBILITY_DATE = '2026-07-21';
 const ESI_TOKEN_URL = 'https://login.eveonline.com/v2/oauth/token';
 const ESI_SESSION_KEY = 'esi_sessions_v2'; // v2: array of sessions, not a single object
+// CCP caches the wallet journal server-side for 60 minutes — refetching
+// before that window elapses just returns the same cached data. The
+// countdown UI below tracks this so the player knows when a manual
+// "Refresh now" would actually pull anything new.
+const WALLET_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
 const modeTabs = document.querySelectorAll('.mode-tab');
 const pasteModeEl = document.getElementById('pasteMode');
@@ -1907,7 +1946,13 @@ function saveAllSessions() {
   const sessions = connectedCharacters.map(c => ({
     characterId: c.characterId,
     characterName: c.characterName,
-    refreshToken: c.refreshToken
+    refreshToken: c.refreshToken,
+    // Only the ESI-reported cache expiry is persisted — not the journal
+    // itself. ESI already caches the data server-side (see the Expires
+    // header read in fetchWalletJournal), so we stay light and just
+    // refetch on every load; this timestamp lets the countdown show the
+    // correct remaining time immediately, before that refetch completes.
+    walletCacheExpiresAt: c.walletCacheExpiresAt || null
   }));
   localStorage.setItem(ESI_SESSION_KEY, JSON.stringify(sessions));
 }
@@ -1947,6 +1992,13 @@ function showLoggedOut() {
   ssoLoggedInEl.style.display = 'none';
 }
 
+function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 function renderCharacterList() {
   if (connectedCharacters.length === 0) {
     showLoggedOut();
@@ -1961,17 +2013,55 @@ function renderCharacterList() {
       <div>
         <div class="cname">${escapeHtml(c.characterName)}</div>
         <div class="cstatus">${c.status || 'Connected'}</div>
+        <div class="crefresh" data-character-id="${c.characterId}"></div>
       </div>
       <button class="logout-btn" data-character-id="${c.characterId}" type="button">Disconnect</button>
     </div>
   `).join('');
+  updateRefreshTimers();
 }
 
+function updateRefreshTimers() {
+  document.querySelectorAll('.crefresh').forEach(el => {
+    const charObj = connectedCharacters.find(c => c.characterId === el.dataset.characterId);
+    if (!charObj || !charObj.walletCacheExpiresAt) {
+      el.innerHTML = '';
+      return;
+    }
+    const remaining = charObj.walletCacheExpiresAt - Date.now();
+    if (remaining <= 0) {
+      el.innerHTML = `<button class="refresh-now-btn" data-character-id="${charObj.characterId}" type="button">Refresh now</button>`;
+    } else {
+      el.innerHTML = `<span class="crefresh-countdown">Next refresh in ${formatCountdown(remaining)}</span>`;
+    }
+  });
+}
+
+setInterval(updateRefreshTimers, 1000);
+
 characterListEl.addEventListener('click', (e) => {
-  const btn = e.target.closest('.logout-btn');
-  if (!btn) return;
-  removeCharacter(btn.dataset.characterId);
+  const logoutBtn = e.target.closest('.logout-btn');
+  if (logoutBtn) {
+    removeCharacter(logoutBtn.dataset.characterId);
+    return;
+  }
+  const refreshBtn = e.target.closest('.refresh-now-btn');
+  if (refreshBtn) {
+    manualRefreshCharacter(refreshBtn.dataset.characterId);
+  }
 });
+
+async function manualRefreshCharacter(characterId) {
+  const charObj = connectedCharacters.find(c => c.characterId === characterId);
+  if (!charObj) return;
+  try {
+    await ensureValidToken(charObj);
+    await loadWalletFor(charObj);
+  } catch (err) {
+    charObj.status = 'Session expired — reconnect';
+    renderCharacterList();
+  }
+}
 
 addCharBtn.addEventListener('click', () => {
   startEsiLogin().catch(err => showSsoError('Could not start login: ' + err.message, true));
@@ -2054,6 +2144,7 @@ async function fetchCorpTaxRate(characterId) {
 async function fetchWalletJournal(characterId, accessToken) {
   let page = 1;
   let all = [];
+  let expiresAt = null;
   while (true) {
     const res = await fetch(
       `https://esi.evetech.net/latest/characters/${characterId}/wallet/journal/?datasource=tranquility&page=${page}`,
@@ -2065,13 +2156,23 @@ async function fetchWalletJournal(characterId, accessToken) {
       }
     );
     if (!res.ok) throw new Error('ESI error (' + res.status + ')');
+    if (expiresAt === null) {
+      // ESI caches this resource server-side and tells us exactly when a
+      // fresh pull would actually return new data via the Expires header —
+      // identical across every page of the same resource, so reading it
+      // once (from the first page) is enough. No need to guess a fixed
+      // window or cache the journal ourselves; ESI already does that part.
+      const expiresHeader = res.headers.get('Expires');
+      const parsed = expiresHeader ? Date.parse(expiresHeader) : NaN;
+      if (!Number.isNaN(parsed)) expiresAt = parsed;
+    }
     const data = await res.json();
     all = all.concat(data);
     const totalPages = parseInt(res.headers.get('X-Pages') || '1', 10);
     if (page >= totalPages || data.length === 0) break;
     page++;
   }
-  return all;
+  return { entries: all, expiresAt };
 }
 
 function esiToJournalEntries(rawEsiEntries, characterId, characterName) {
@@ -2090,9 +2191,13 @@ async function loadWalletFor(charObj) {
   charObj.status = 'Loading wallet journal…';
   renderCharacterList();
   try {
-    const raw = await fetchWalletJournal(charObj.characterId, charObj.accessToken);
+    const { entries: raw, expiresAt } = await fetchWalletJournal(charObj.characterId, charObj.accessToken);
     charObj.entries = esiToJournalEntries(raw, charObj.characterId, charObj.characterName);
     charObj.status = `Connected — ${raw.length} journal lines loaded`;
+    // Trust ESI's own Expires header for the countdown; only fall back to
+    // a fixed 60-minute guess on the rare chance CCP omits it.
+    charObj.walletCacheExpiresAt = expiresAt || (Date.now() + WALLET_REFRESH_INTERVAL_MS);
+    saveAllSessions();
     renderCharacterList();
     render();
     fetchCorpTaxRate(charObj.characterId).then(({ iskPct, lpPct }) => {
@@ -2125,7 +2230,8 @@ function upsertCharacter(characterId, characterName, accessToken, accessTokenExp
   if (!charObj) {
     charObj = {
       characterId, characterName, entries: [],
-      corpTaxPct: null, corpLpTaxPct: null, corpTaxDone: false, status: 'Connected'
+      corpTaxPct: null, corpLpTaxPct: null, corpTaxDone: false, status: 'Connected',
+      walletCacheExpiresAt: null
     };
     connectedCharacters.push(charObj);
   }
@@ -2212,7 +2318,10 @@ async function initEsi() {
       corpTaxPct: null,
       corpLpTaxPct: null,
       corpTaxDone: false,
-      status: 'Connecting…'
+      status: 'Connecting…',
+      // Restored so the countdown shows the right value immediately, even
+      // before the fetch below completes and (usually) confirms/refreshes it.
+      walletCacheExpiresAt: s.walletCacheExpiresAt || null
     });
   }
   if (savedSessions.length > 0) {
