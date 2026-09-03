@@ -828,6 +828,40 @@ const lpTaxModeLabel = document.getElementById('lpTaxModeLabel');
 const resultsHeroEl = document.getElementById('resultsHero');
 const resultsSessionsEl = document.getElementById('resultsSessions');
 
+// Builds the per-pilot breakdown table for one shared event, on demand —
+// called only from the expand-button click handler below, never during the
+// main render() pass. Mirrors the outer event table's columns exactly (see
+// the col-who/col-money/col-lp classes) so syncPilotDetailColumns() can
+// align the two.
+function buildPilotDetailRowHtml(ev) {
+  let pilotRows = '';
+  for (const m of ev.members) {
+    const mLpUnresolved = m.lpGross == null;
+    pilotRows += `<tr>
+      <td>${escapeHtml(m.characterName || '—')}</td>
+      <td class="num">${fmt(m.gross)}</td>
+      <td class="num neg">${m.taxAmount ? fmt(m.taxAmount) : '0'}</td>
+      <td class="num pos">${fmt(m.net)}</td>
+      <td class="num${mLpUnresolved ? ' unknown' : ''}">${mLpUnresolved ? '—' : fmt(m.lpGross)}</td>
+      <td class="num${mLpUnresolved ? ' unknown' : ' pos'}">${mLpUnresolved ? '—' : fmt(m.lpNet)}</td>
+      <td class="num" style="color:var(--muted)">—</td>
+    </tr>`;
+  }
+  return `<tr class="event-detail-row" style="display:table-row">
+    <td colspan="7">
+      <table class="pilot-detail-table">
+        <colgroup>
+          <col class="col-who"><col class="col-money"><col class="col-money"><col class="col-money"><col class="col-lp"><col class="col-lp"><col class="col-delta">
+        </colgroup>
+        <thead><tr>
+          <th>Pilot</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th><th></th>
+        </tr></thead>
+        <tbody>${pilotRows}</tbody>
+      </table>
+    </td>
+  </tr>`;
+}
+
 // Percentage-based colgroups can't stay aligned between the outer session
 // table and the indented nested pilot table: the nested table's total width
 // is smaller (the wrapper <td>'s indent padding eats into it), so the same
@@ -889,13 +923,24 @@ resultsSessionsEl.addEventListener('click', (e) => {
   }
   const expandBtn = e.target.closest('.event-expand-btn');
   if (expandBtn) {
-    const detailRow = expandBtn.closest('tr').nextElementSibling;
-    if (detailRow && detailRow.classList.contains('event-detail-row')) {
-      const expand = detailRow.style.display === 'none';
-      detailRow.style.display = expand ? 'table-row' : 'none';
-      expandBtn.classList.toggle('expanded', expand);
-      if (expand) syncPilotDetailColumns(detailRow);
+    const eventRow = expandBtn.closest('tr.event-row');
+    let detailRow = eventRow.nextElementSibling;
+    if (!detailRow || !detailRow.classList.contains('event-detail-row')) {
+      // Not built yet — this is the lazy path. Look up the enriched event
+      // object by the key stamped on the row at render time, build its
+      // per-pilot table now, and insert it right after the event row.
+      const ev = currentEventsByKey.get(eventRow.dataset.eventKey);
+      if (!ev) return;
+      eventRow.insertAdjacentHTML('afterend', buildPilotDetailRowHtml(ev));
+      detailRow = eventRow.nextElementSibling;
+      expandBtn.classList.add('expanded');
+      syncPilotDetailColumns(detailRow);
+      return;
     }
+    const expand = detailRow.style.display === 'none';
+    detailRow.style.display = expand ? 'table-row' : 'none';
+    expandBtn.classList.toggle('expanded', expand);
+    if (expand) syncPilotDetailColumns(detailRow);
   }
 });
 const filterStatusEl = document.getElementById('filterStatus');
@@ -1058,6 +1103,14 @@ let filterMode = 'all';
 // choice survives across render() calls (triggered by every filter/setting
 // change) even though the session array itself is rebuilt each time.
 const collapsedSessionKeys = new Set();
+// Rebuilt fresh on every render() — maps each event row's data-event-key to
+// its enriched event object (with .members already resolved). Lets the
+// per-pilot breakdown table be built lazily, only when a row is actually
+// expanded, instead of eagerly for every event: with 15 multiboxed
+// characters running together, virtually every event has 15 members, so
+// eagerly building that nested table for all of them (even collapsed,
+// invisible ones) was the main source of DOM bloat at high character counts.
+let currentEventsByKey = new Map();
 let currentMode = 'paste';
 
 // Global display preference: ISK Only (default) vs ISK + LP. Applies to the
@@ -1442,7 +1495,10 @@ function render() {
   // below and the financial event aggregation further down both use the
   // exact same grouping — the objects inside stay mutable, so they pick up
   // .net/.gross/.siteType once the per-site tax loop runs on `sites`.
-  const siteClusters = clusterSitesByTime(sites);
+  // When the filter is "all", applyFilter() returns allSites by reference
+  // (not a copy) — so this would be the exact same computation as
+  // allClusters above. Reuse it instead of re-clustering from scratch.
+  const siteClusters = filterMode === 'all' ? allClusters : clusterSitesByTime(sites);
 
   const historyNote = currentMode === 'connect'
     ? `ESI only exposes the last 30 days of wallet history`
@@ -1684,6 +1740,10 @@ function render() {
          <button class="copy-btn" id="toggleAllSessionsBtn" type="button">${allSessionsCollapsed ? 'Expand all' : 'Collapse all'}</button>
        </div>`
     : '';
+  // Rebuilt from scratch each render — see the declaration above for why
+  // this stays a lookup table instead of eagerly building every pilot
+  // detail table up front.
+  currentEventsByKey = new Map();
   orderedSessions.forEach((sess, idx) => {
     const sessDuration = sess.length > 1 ? sessionEstimatedDuration(sess) : { activeMs: 0, avgGap: 0 };
     const dur = sessDuration.activeMs;
@@ -1728,7 +1788,12 @@ function render() {
       const expandBtn = isShared
         ? `<button class="event-expand-btn" type="button" title="Show per-pilot breakdown">▸</button>`
         : '';
-      rows += `<tr class="event-row">
+      // Session-scoped, index-based key — unique for this render pass only
+      // (the whole table is rebuilt from scratch on every render() anyway,
+      // so it doesn't need to survive beyond that).
+      const eventKey = `${sessionKey}_${i}`;
+      if (isShared) currentEventsByKey.set(eventKey, ev);
+      rows += `<tr class="event-row" data-event-key="${eventKey}">
         <td class="event-time-cell"><span class="event-time-gutter">${expandBtn}</span>${fmtTime(ev.date)}${whoLabel}</td>
         <td class="num">${fmt(ev.gross)}</td>
         <td class="num neg">${ev.taxAmount ? fmt(ev.taxAmount) : '0'}</td>
@@ -1737,40 +1802,12 @@ function render() {
         <td class="num${lpUnresolved ? ' unknown' : ' pos'}"${lpTitle}>${lpUnresolved ? '—' : fmt(ev.lpNet)}</td>
         <td class="num">${durCell}</td>
       </tr>`;
-      // Per-pilot breakdown, in its own boxed nested table (collapsed by
-      // default). It shares the outer table's exact column widths (via the
-      // same .col-who/.col-money/.col-lp classes + a blank 7th column
-      // standing in for Δ previous, which doesn't apply per pilot) so its
-      // header lines up with the outer header instead of auto-sizing off
-      // its own narrower content.
-      if (isShared) {
-        let pilotRows = '';
-        for (const m of ev.members) {
-          const mLpUnresolved = m.lpGross == null;
-          pilotRows += `<tr>
-            <td>${escapeHtml(m.characterName || '—')}</td>
-            <td class="num">${fmt(m.gross)}</td>
-            <td class="num neg">${m.taxAmount ? fmt(m.taxAmount) : '0'}</td>
-            <td class="num pos">${fmt(m.net)}</td>
-            <td class="num${mLpUnresolved ? ' unknown' : ''}">${mLpUnresolved ? '—' : fmt(m.lpGross)}</td>
-            <td class="num${mLpUnresolved ? ' unknown' : ' pos'}">${mLpUnresolved ? '—' : fmt(m.lpNet)}</td>
-            <td class="num" style="color:var(--muted)">—</td>
-          </tr>`;
-        }
-        rows += `<tr class="event-detail-row" style="display:none">
-          <td colspan="7">
-            <table class="pilot-detail-table">
-              <colgroup>
-                <col class="col-who"><col class="col-money"><col class="col-money"><col class="col-money"><col class="col-lp"><col class="col-lp"><col class="col-delta">
-              </colgroup>
-              <thead><tr>
-                <th>Pilot</th><th class="num">Gross ISK</th><th class="num">Tax</th><th class="num">Net ISK</th><th class="num">LP gross</th><th class="num">LP net</th><th></th>
-              </tr></thead>
-              <tbody>${pilotRows}</tbody>
-            </table>
-          </td>
-        </tr>`;
-      }
+      // Per-pilot breakdown is NOT built here anymore. With many multiboxed
+      // characters, virtually every event is "shared", and eagerly building
+      // a nested table (one row per character) for all of them — even ones
+      // that stay collapsed and invisible — was the main source of DOM
+      // bloat at high character counts. It's now built on demand by the
+      // .event-expand-btn click handler, from currentEventsByKey above.
     }
 
     sessionsHtml += `<div class="panel session-block${isCollapsed ? ' collapsed' : ''}" data-session-key="${sessionKey}">
