@@ -744,7 +744,7 @@
           <span class="switch-track"></span>
         </label>
       </div>
-      <span class="hint panel-desc">Add LP to your earnings.</span>
+      <span class="hint panel-desc">Add LP value to your earnings.</span>
       <div class="field-row">
         <div class="field field-inline">
           <div class="field-inline-text">
@@ -1377,8 +1377,13 @@ function applyFilter(allSites, allSessions, mode) {
 function buildSummary(sites, events, sessions, iskPerHourDisplay, filterMode, rate) {
   if (!sites.length) return '';
   const totalNet = sites.reduce((a, s) => a + s.net, 0);
+  const totalLPGross = sites.reduce((a, s) => a + (s.lpGross ?? 0), 0);
   const totalLPNet = sites.reduce((a, s) => a + (s.lpNet ?? 0), 0);
   const totalEarned = includeLp ? (totalNet + totalLPNet * rate) : totalNet;
+  // LP shown alongside ISK Only earnings should respect the Taxes toggle
+  // just like the ISK figure itself does — before-tax LP when the toggle
+  // is off, after-tax when it's on.
+  const totalLPForDisplay = includeTaxes ? totalLPNet : totalLPGross;
   const durations = [];
   for (const sess of sessions) {
     for (let i = 1; i < sess.length; i++) durations.push(sess[i].date - sess[i - 1].date);
@@ -1422,15 +1427,21 @@ function buildSummary(sites, events, sessions, iskPerHourDisplay, filterMode, ra
     lines.push(`▸ Characters: ${connectedCharacters.length}`);
   }
   const lpSuffix = includeLp ? 'ISK + LP' : 'ISK Only';
-  lines.push(`▸ ISK/h (${lpSuffix}): ${fmt(iskPerHourDisplay)} ISK`);
-  lines.push(`▸ Total Earned (${lpSuffix}): ${fmt(totalEarned)} ISK`);
+  // The hero keeps "(ISK Only)" as a permanent label distinguishing the two
+  // display cells — but in the Share Summary, with only one line per
+  // metric, "(ISK Only)" reads as a caveat rather than a label once LP is
+  // off entirely, so drop the parenthetical there and just show the LP
+  // total alongside instead (see the Total Earned line below).
+  const summarySuffix = includeLp ? ` (${lpSuffix})` : '';
+  lines.push(`▸ ISK/h${summarySuffix}: ${fmt(iskPerHourDisplay)} ISK`);
+  lines.push(includeLp
+    ? `▸ Total Earned${summarySuffix}: ${fmt(totalEarned)} ISK`
+    : `▸ Total Earned${summarySuffix}: ${fmt(totalEarned)} ISK + ${fmt(totalLPForDisplay)} LP`);
   lines.push(`▸ Sites Completed: ${sitesCompletedLine}`);
   lines.push(durations.length
     ? `▸ Site Duration: ${fmtDuration(minMs)} ~ ${fmtDuration(maxMs)} (avg ${fmtMinSec(avgMs)})`
     : `▸ Site Duration: n/a`);
   lines.push(`▸ Period: ${periodLine}`);
-  lines.push('──────────────────');
-  lines.push('https://incursions-isk.vercel.app');
   return lines.join('\n');
 }
 
