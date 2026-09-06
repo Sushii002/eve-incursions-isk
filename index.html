@@ -502,6 +502,11 @@
   .neg { color: var(--red); }
   .pos { color: var(--teal); }
   .unknown { color: var(--muted); font-style: italic; cursor: help; }
+  .estimated-dur {
+    text-decoration: underline dotted var(--muted);
+    text-underline-offset: 3px;
+    cursor: help;
+  }
 
   .empty-state {
     color: var(--muted);
@@ -1755,6 +1760,25 @@ function render() {
   // this stays a lookup table instead of eagerly building every pilot
   // detail table up front.
   currentEventsByKey = new Map();
+  // Isolated single-site sessions (no neighbor within the session cutoff)
+  // have zero internal gaps to average — sessionEstimatedDuration() can't
+  // give them an estimate the way it does for a session's first site. As a
+  // fallback, use the average gap across ALL sessions in the full,
+  // unfiltered dataset (allSessions — not the current filter's `sessions`,
+  // which could itself be a single isolated site with nothing to average).
+  // Guarded to null when there's no gap data anywhere yet (e.g. someone
+  // whose entire history is isolated sites) so the row falls back to '—'
+  // instead of showing a nonsensical estimate.
+  let globalAvgGap = null;
+  {
+    const globalGaps = [];
+    for (const s of allSessions) {
+      for (let i = 1; i < s.length; i++) globalGaps.push(s[i].date - s[i - 1].date);
+    }
+    if (globalGaps.length > 0) {
+      globalAvgGap = globalGaps.reduce((a, b) => a + b, 0) / globalGaps.length;
+    }
+  }
   orderedSessions.forEach((sess, idx) => {
     const sessDuration = sess.length > 1 ? sessionEstimatedDuration(sess) : { activeMs: 0, avgGap: 0 };
     const dur = sessDuration.activeMs;
@@ -1779,9 +1803,19 @@ function render() {
     for (let i = sess.length - 1; i >= 0; i--) {
       const ev = sess[i];
       const prevGap = i > 0 ? ev.date - sess[i-1].date : null;
-      const durCell = prevGap !== null
-        ? fmtDuration(prevGap)
-        : (sess.length > 1 ? `≈${fmtDuration(avgGap)}` : '—');
+      // Two distinct kinds of estimate share the same "≈" prefix, but mean
+      // different things — spell out which average is being shown so the
+      // dotted underline isn't just decorative.
+      let durCell;
+      if (prevGap !== null) {
+        durCell = fmtDuration(prevGap);
+      } else if (sess.length > 1) {
+        durCell = `<span class="estimated-dur" title="First site of this session has no measured gap before it — showing the average gap between the other sites in this same session instead.">≈${fmtDuration(avgGap)}</span>`;
+      } else if (globalAvgGap != null) {
+        durCell = `<span class="estimated-dur" title="Isolated site — no other site within the session cutoff to measure against. Showing the average gap across all sessions instead.">≈${fmtDuration(globalAvgGap)}</span>`;
+      } else {
+        durCell = '—';
+      }
       const lpUnresolved = ev.lpGross == null;
       const lpTitle = lpUnresolved ? ' title="Gross payout doesn\'t match a known null-sec site size — LP undetermined"' : '';
       const isShared = ev.members.length >= 2;
