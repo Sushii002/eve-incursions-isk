@@ -1046,7 +1046,7 @@ function updateContributionChart(sites, order) {
 
 const filterButtons = document.querySelectorAll('.filter-buttons .filter-btn');
 
-const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d,\s]+?)\s*ISK\s+([\d,\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
+const ENTRY_RE = /(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2})\s+([A-Za-zÀ-ÿА-яЁё][A-Za-zÀ-ÿА-яЁё ]*?)\s+(-?[\d,.\s]+?)\s*ISK\s+([\d,.\s]+?)\s*ISK\s+([\s\S]*?)(?=(?:\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2})|$)/g;
 
 // One entry per supported client language. Add a new language by adding one
 // object here — parsing, pairing and tax detection all key off these two sets.
@@ -1148,14 +1148,33 @@ function setIncludeTaxes(value) {
   render();
 }
 
+// EVE's wallet journal always shows 2 decimal places (cents), but the
+// decimal separator itself varies by client language: EN uses a dot
+// ("45,000,000.00"), ES/RU/FR use a comma with a space thousands separator
+// ("45 000 000,00"). We can't strip by symbol (a "," is a thousands
+// separator in EN but the decimal separator in FR), so instead we detect
+// the decimal part by position: thousands groups are always exactly 3
+// digits, so a trailing group of exactly 2 digits preceded by a separator
+// is unambiguously the cents, regardless of which symbol was used.
+function parseIskAmount(raw) {
+  let s = raw.trim();
+  const neg = s.startsWith('-');
+  if (neg) s = s.slice(1);
+  s = s.replace(/[.,]\d{2}$/, '');   // drop trailing cents, if present
+  s = s.replace(/[.,\s]/g, '');       // strip remaining thousands separators
+  const n = parseInt(s, 10);
+  if (Number.isNaN(n)) return NaN;
+  return neg ? -n : n;
+}
+
 function parseJournal(raw) {
   const entries = [];
   ENTRY_RE.lastIndex = 0;
   let m;
   while ((m = ENTRY_RE.exec(raw)) !== null) {
     const [, y, mo, d, h, mi, type, amountRaw, balanceRaw] = m;
-    const amount = parseInt(amountRaw.replace(/[,\s]/g, ''), 10);
-    const balance = parseInt(balanceRaw.replace(/[,\s]/g, ''), 10);
+    const amount = parseIskAmount(amountRaw);
+    const balance = parseIskAmount(balanceRaw);
     if (Number.isNaN(amount)) continue;
     const date = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi));
     entries.push({ type: type.trim(), amount, balance, date });
